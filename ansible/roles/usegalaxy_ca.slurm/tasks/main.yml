@@ -58,3 +58,18 @@
   notify:
     - update-grub
     - reboot
+
+- name: Cleanup Singularity/Apptainer cache and build dirs in /tmp
+  ansible.builtin.cron:
+    name: "Cleanup Singularity/Apptainer /tmp cache"
+    user: root
+    minute: "0"
+    hour: "0"
+    job: >-
+      if ! /usr/bin/pgrep -x slurmstepd >/dev/null; then
+      rm -rfv /tmp/singularity /tmp/build-temp-* /tmp/bundle-temp-*;
+      else
+      /usr/bin/find /tmp/singularity -mindepth 1 -mtime +8 -delete 2> /dev/null;
+      /usr/bin/find /tmp -maxdepth 1 \( -name 'build-temp-*' -o -name 'bundle-temp-*' \) -type d -mtime +8 -exec rm -rfv {} + 2> /dev/null;
+      fi
+  when: "'slurmexecservers' in group_names"
