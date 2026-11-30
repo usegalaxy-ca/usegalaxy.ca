@@ -1,12 +1,31 @@
+# Container resolvers are evaluated top-to-bottom; Galaxy uses the first match.
+# Note: This file must be a top-level YAML list (do NOT wrap under `container_resolvers:`).
+
+# 1. Explicit native containers: matches <container type="singularity"> (or "docker" on
+#    Docker-enabled destinations) and passes the identifier through as-is without re-caching.
+#    <container type="docker"> tags on Singularity-only destinations skip this and fall through to #2.
 - type: explicit
+
+# 2. Explicit Docker containers run via Singularity: converts <container type="docker"> to
+#    docker://, builds the .sif once into writable NFS, and returns the local NFS path.
+#    Must point to a writable directory (not read-only CVMFS) because Apptainer is installed on galaxyservers.
 - type: cached_explicit_singularity
   cache_directory: "{{ galaxy_mutable_data_dir }}/cache/singularity/explicit/"
+
+# 3. Pre-built BioContainers / mulled images on CVMFS (~95%+ of Bioconda tools, read-only).
+#    dir_mtime caches the directory listing in memory until the directory mtime changes.
 - type: cached_mulled_singularity
   cache_directory: /cvmfs/singularity.galaxyproject.org/all/
   cache_directory_cacher_type: dir_mtime
+
+# 4. Local NFS cache for mulled images not yet available in CVMFS (read-only lookup).
 - type: cached_mulled_singularity
   cache_directory: "{{ galaxy_mutable_data_dir }}/cache/singularity/mulled/"
   cache_directory_cacher_type: dir_mtime
+
+# 5. Fallback for BioContainers on Quay.io missing from CVMFS and NFS: builds the .sif into
+#    cache_directory on galaxyservers during job prep. Setting auto_install: false makes Galaxy
+#    return the local NFS .sif path (instead of docker://quay.io/...), avoiding a second pull on Slurm nodes.
 - type: mulled_singularity
   cache_directory: "{{ galaxy_mutable_data_dir }}/cache/singularity/mulled/"
   cache_directory_cacher_type: dir_mtime
