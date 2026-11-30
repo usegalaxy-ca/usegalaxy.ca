@@ -143,6 +143,8 @@ destinations:
       - name: LC_ALL
         value: C
       # The cache directory holds the docker containers that get converted
+      - name: APPTAINER_CACHEDIR
+        value: /tmp/singularity
       - name: SINGULARITY_CACHEDIR
         value: /tmp/singularity
       # Singularity uses a temporary directory to build the squashfs filesystem

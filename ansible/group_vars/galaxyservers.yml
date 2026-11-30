@@ -181,7 +181,7 @@ galaxy_config:
     tool_data_table_config_path: /cvmfs/data.galaxyproject.org/byhand/location/tool_data_table_conf.xml,/cvmfs/data.galaxyproject.org/managed/location/tool_data_table_conf.xml,/cvmfs/idc.galaxyproject.org/config/tool_data_table_conf.xml
     # Tool Dependencies
     dependency_resolvers_config_file: "{{ galaxy_config_dir }}/dependency_resolvers_conf.xml"
-    containers_resolvers_config_file: "{{ galaxy_config_dir }}/container_resolvers_conf.yml"
+    container_resolvers_config_file: "{{ galaxy_config_dir }}/container_resolvers_conf.yml"
     # Monitoring
     statsd_host: localhost
     statsd_includb: true
@@ -212,6 +212,8 @@ galaxy_config:
         environment:
           GALAXY_CONFIG_SERVER_NAME: main-0
           GALAXY_CONFIG_LOG_LEVEL: INFO
+          APPTAINER_DISABLE_CACHE: "true"
+          APPTAINER_TMPDIR: /tmp
       - bind: "unix:{{ galaxy_root }}/gunicorn1.sock"
         workers: 2
         timeout: 600
@@ -221,12 +223,17 @@ galaxy_config:
         environment:
           GALAXY_CONFIG_SERVER_NAME: main-1
           GALAXY_CONFIG_LOG_LEVEL: INFO
+          APPTAINER_DISABLE_CACHE: "true"
+          APPTAINER_TMPDIR: /tmp
     celery:
       concurrency: 2
       loglevel: DEBUG
     handlers:
       handler:
         processes: 2
+        environment:
+          APPTAINER_DISABLE_CACHE: "true"
+          APPTAINER_TMPDIR: /tmp
         pools:
           - job-handlers
           - workflow-schedulers
@@ -247,7 +254,7 @@ galaxy_config_templates:
     dest: "{{ galaxy_config.galaxy.vault_config_file }}"
   # Apptainer
   - src: templates/galaxy/config/container_resolvers_conf.yml.j2
-    dest: "{{ galaxy_config.galaxy.containers_resolvers_config_file }}"
+    dest: "{{ galaxy_config.galaxy.container_resolvers_config_file }}"
   - src: templates/galaxy/config/dependency_resolvers_conf.xml
     dest: "{{ galaxy_config.galaxy.dependency_resolvers_config_file }}"
   # Pulsar
