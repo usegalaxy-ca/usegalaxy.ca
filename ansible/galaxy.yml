@@ -48,17 +48,10 @@
     # Must precede galaxyproject.galaxy: its restart handler is flushed inside
     # galaxyproject.nginx (ssl-external.yml), and the Slurm runner needs libdrmaa.
     - usegalaxy_ca.drmaa
-    - role: galaxyproject.galaxy
-      tags:
-        - never
-    - role: galaxyproject.galaxy
-      galaxy_build_client: false
+    - galaxyproject.galaxy
     - role: usegalaxy_ca.tpv_auto_lint
       become: true
       become_user: "{{ galaxy_user_name }}"
-    - role: usegalaxy_ca.client
-      become: true
-      become_user: "{{ galaxy_privsep_user }}"
     - role: galaxyproject.miniconda
       become: true
       become_user: "{{ galaxy_user_name }}"

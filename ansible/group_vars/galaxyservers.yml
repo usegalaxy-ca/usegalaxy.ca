@@ -164,6 +164,7 @@ galaxy_config:
     # Users login (CILogon OIDC and No login/password)
     show_welcome_with_login: false
     allow_local_account_creation: false
+    disable_local_accounts: true
     require_login: false
     session_duration: 40000
     use_remote_user: false
