@@ -1,4 +1,6 @@
 terraform {
+  required_version = ">= 1.3.0"
+
   required_providers {
     openstack = {
       source  = "terraform-provider-openstack/openstack"
@@ -30,6 +32,10 @@ resource "openstack_blockstorage_volume_v3" "volumes" {
   name        = "${var.INSTANCE_NAME_PREFIX}-${var.project_name}-${each.key}"
   volume_type = each.value.type
   size        = each.value.size
+
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 resource "openstack_compute_volume_attach_v2" "volumes" {
@@ -73,5 +79,9 @@ resource "openstack_compute_instance_v2" "instances" {
   network {
     uuid = each.value.network_uuid
     fixed_ip_v4 = each.value.fixed_ip
+  }
+
+  lifecycle {
+    ignore_changes = [user_data]
   }
 }
