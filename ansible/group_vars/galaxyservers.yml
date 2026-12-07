@@ -40,8 +40,6 @@ galaxy_job_config:
     slurm:
       load: galaxy.jobs.runners.slurm:SlurmJobRunner
       drmaa_library_path: /usr/lib/slurm-drmaa/lib/libdrmaa.so.1
-    pulsar_runner:
-      load: galaxy.jobs.runners.pulsar:PulsarRESTJobRunner
   limits:
       # Limit on the number of jobs an anonymous user can have active across all environments.
       # no jobs at all. Condition use >= and the query would return 0 on the first job.
@@ -160,7 +158,6 @@ galaxy_config:
     # Tool security
     outputs_to_working_directory: true
     new_user_dataset_access_role_default_private: true # Make datasets private by default
-    load_tool_shed_datatypes: false
 
     # Users login (CILogon OIDC and No login/password)
     show_welcome_with_login: false
@@ -173,7 +170,6 @@ galaxy_config:
     enable_oidc: true
     oidc_config_file: "{{ galaxy_config_dir }}/oidc_config.xml"
     oidc_backends_config_file: "{{ galaxy_config_dir }}/oidc_backends_config.xml"
-    oidc_auto_redirect: false
     # Vault
     vault_config_file: "{{ galaxy_config_dir }}/vault_conf.yml"
     # TUS
@@ -187,12 +183,11 @@ galaxy_config:
     container_resolvers_config_file: "{{ galaxy_config_dir }}/container_resolvers_conf.yml"
     # Monitoring
     statsd_host: localhost
-    statsd_includb: true
+    statsd_influxdb: true
     sentry_dsn: "{{ SENTRY_DSN_URL if GALAXY_SENTRY_DSN | length > 0 else '' }}"
     sentry_traces_sample_rate: 1.0
-    # Pulsar
+    # User preferences
     user_preferences_extra_conf_path: "{{ galaxy_config_dir }}/user_preferences_extra_conf.yml"
-    pulsar_action_path: "{{ galaxy_config_dir }}/pulsar_action.yml"
     # Email
     smtp_server: mail.smtp2go.com
     smtp_username: "{{ SMTP2GO_USERNAME }}"
@@ -260,11 +255,9 @@ galaxy_config_templates:
     dest: "{{ galaxy_config.galaxy.container_resolvers_config_file }}"
   - src: templates/galaxy/config/dependency_resolvers_conf.xml
     dest: "{{ galaxy_config.galaxy.dependency_resolvers_config_file }}"
-  # Pulsar
+  # User preferences
   - src: templates/galaxy/config/user_preferences_extra_conf.yml
     dest: "{{ galaxy_config.galaxy.user_preferences_extra_conf_path }}"
-  - src: templates/galaxy/config/pulsar_action.yml
-    dest: "{{ galaxy_config.galaxy.pulsar_action_path }}"
 
 galaxy_config_files:
   - src: files/galaxy/config/tpv_rules_local.yml
