@@ -4,7 +4,9 @@ galaxy_separate_privileges: true # Best practices for security, configuration is
 galaxy_manage_paths: false # False by default as your administrator might e.g. have root_squash enabled on NFS. Here we can create the directories so it's fine.
 
 galaxy_privsep_user: pgalaxy
-galaxy_config_perms: 0664
+# 0644 (not 0640) while galaxy_config_dir is on root_squash NFS so `sudo galaxyctl` (squashed to nobody) can read galaxy.yml.
+# Secret-only configs not read by galaxyctl (vault_conf.yml, oidc_backends_config.xml) are restricted to 0640 in galaxy.yml post_tasks.
+galaxy_config_perms: "0644"
 galaxy_layout: root-dir
 galaxy_root: /mnt/nfs/galaxy
 galaxy_server_dir: "{{ galaxy_root }}/server"
@@ -22,7 +24,6 @@ tpv_mutable_dir: /mnt/nfs/galaxy/var/total_perspective_vortex
 tpv_config_dir: /mnt/nfs/galaxy/config/TPV_DO_NOT_TOUCH
 galaxy_extra_privsep_dirs:
   - "{{ tpv_mutable_dir }}"
-tpv_privsep: true
 
 galaxy_commit_id: release_26.1
 galaxy_force_checkout: true
@@ -267,8 +268,6 @@ galaxy_config_templates:
     dest: "{{ galaxy_config.galaxy.pulsar_action_path }}"
 
 galaxy_config_files:
-  - src: files/galaxy/config/tpv_rules_local.yml
-    dest: "{{ tpv_mutable_dir }}/tpv_rules_local.yml"
   - src: files/galaxy/config/sanitize_allowlist.txt
     dest: "{{ galaxy_config.galaxy.sanitize_allowlist_file }}"
 
