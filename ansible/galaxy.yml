@@ -44,28 +44,11 @@
         owner: "{{ galaxy_user.name }}"
         group: "{{ galaxy_group.name }}"
         mode: "0755"
-    - name: ensure uv install directory exists
-      ansible.builtin.file:
-        path: "/opt/uv/{{ uv_version }}"
-        state: directory
-        owner: root
-        group: root
-        mode: "0755"
-    - name: download and extract uv {{ uv_version }}
-      ansible.builtin.unarchive:
-        src: "https://github.com/astral-sh/uv/releases/download/{{ uv_version }}/uv-x86_64-unknown-linux-gnu.tar.gz"
-        dest: "/opt/uv/{{ uv_version }}"
-        remote_src: true
-        owner: root
-        group: root
-        creates: "/opt/uv/{{ uv_version }}/uv-x86_64-unknown-linux-gnu/uv"
-    - name: symlink uv into /usr/local/bin
-      ansible.builtin.file:
-        src: "/opt/uv/{{ uv_version }}/uv-x86_64-unknown-linux-gnu/uv"
-        dest: /usr/local/bin/uv
-        state: link
-        owner: root
-        group: root
+    - name: install uv {{ uv_version }} from PyPI into a bootstrap venv
+      ansible.builtin.pip:
+        name: "uv=={{ uv_version }}"
+        virtualenv: /opt/uv
+        virtualenv_command: /usr/bin/python3 -m venv
     - name: ensure galaxy standalone python directories exist on NFS
       ansible.builtin.file:
         path: "{{ item }}"
@@ -78,7 +61,7 @@
       become_user: "{{ galaxy_privsep_user }}"
     - name: install standalone Python {{ galaxy_python_version }} on NFS with uv
       ansible.builtin.command:
-        cmd: "/usr/local/bin/uv python install {{ galaxy_python_version }}"
+        cmd: "/opt/uv/bin/uv python install {{ galaxy_python_version }}"
         creates: "{{ galaxy_python_dir }}/bin/python{{ galaxy_python_version }}"
       become: true
       become_user: "{{ galaxy_privsep_user }}"
