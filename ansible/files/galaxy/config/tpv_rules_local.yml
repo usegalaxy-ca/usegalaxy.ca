@@ -60,15 +60,13 @@ tools:
   toolshed.g2.bx.psu.edu/repos/iuc/trinity/trinity/.*:
     cores: 32
     mem: 200
-    env:
-      _JAVA_OPTIONS: -Xmx{int(mem)}G -Xms1G
   toolshed.g2.bx.psu.edu/repos/nml/spades/spades/.*:
     cores: 20
     mem: 200
   toolshed.g2.bx.psu.edu/repos/iuc/minimap2/minimap2/.*:
     cores: 8
     mem: 200
-  .*testing.*:
+  ^testing$:
     cores: 2
     mem: cores * 3.8
     rules:
@@ -154,7 +152,7 @@ destinations:
         value: -Djava.io.tmpdir=$_GALAXY_JOB_TMP_DIR -Xmx{max(int(mem * 0.85), 1)}G -Xms256M
       - name: SINGULARITYENV__JAVA_OPTIONS
         value: $_JAVA_OPTIONS
-      - execute: ulimit -f 1048576000  # 500GB, our default quota
+      - execute: ulimit -f 524288000  # 500 GiB (1024-byte bash blocks), our default quota
       - execute: ulimit -u 4096
     params:
       singularity_enabled: true
@@ -176,7 +174,10 @@ destinations:
     runner: slurm
     inherits: _default_env
     max_accepted_cores: 32
-    max_accepted_mem: 240
+    max_accepted_mem: 1000 # virtually high to catch all, and then downsize to max_mem
+    # Clamp resources to what the nodes support.
+    max_cores: 32
+    max_mem: 220
     params:
       native_specification: --nodes=1 --ntasks=1 --cpus-per-task={cores} --mem={round(mem*1024)} --time=48:00:00 --partition=training
     scheduling:
@@ -192,6 +193,3 @@ destinations:
     max_mem: 220
     params:
       native_specification: --nodes=1 --ntasks=1 --cpus-per-task={cores} --mem={round(mem*1024)} --time=168:00:00 --partition=main #set to main for autumn season
-    scheduling:
-      reject:
-        - training
