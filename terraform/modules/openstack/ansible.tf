@@ -76,13 +76,14 @@ locals{
 
 locals {
     ansible_hosts =  {
-        for group_name, instances in var.instance_config: 
+        for group_name, instances in var.instance_config:
             group_name => flatten([
                 for instance in instances : [
                     for i in range(instance.count) : {
                         name = openstack_compute_instance_v2.instances[instance.count==1?instance.name:"${instance.name}${i}"].name
                         cpu = local.flavor_cpu[instance.flavor]
                         mem = local.flavor_mem[instance.flavor]
+                        training_reserved = i < instance.training_reserved
                     }
                 ]
             ])
@@ -93,10 +94,10 @@ output "ansible_hosts" {
 }
 
 output "main_nodes" {
-    value = "${join(",", [
+    value = join(",", [
         for host in local.ansible_hosts["slurmexecservers"] :
-            host.name if length(regexall(".*0", host.name)) == 0
-    ])}"
+            host.name if !host.training_reserved
+    ])
 }
 
 # example of output

@@ -9,7 +9,29 @@ variable "instance_config" {
         fixed_ip = optional(string, null)
         security_groups = optional(list(string), ["default"])
         count = optional(number, 1)
+        training_reserved = optional(number, 0)
     })))
+
+    validation {
+        condition = alltrue(flatten([
+            for group_name, instances in var.instance_config : [
+                for instance in instances :
+                    instance.training_reserved >= 0 &&
+                    instance.training_reserved <= instance.count &&
+                    floor(instance.training_reserved) == instance.training_reserved &&
+                    (group_name == "slurmexecservers" || instance.training_reserved == 0)
+            ]
+        ]))
+        error_message = "training_reserved must be a non-negative integer <= count and may only be non-zero for slurmexecservers."
+    }
+
+    validation {
+        condition = !contains(keys(var.instance_config), "slurmexecservers") || anytrue([
+            for instance in lookup(var.instance_config, "slurmexecservers", []) :
+                instance.count > instance.training_reserved
+        ])
+        error_message = "At least one slurmexecservers node must remain unreserved for the main partition."
+    }
 }
 
 variable "ip_config" {
