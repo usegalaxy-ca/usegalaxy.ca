@@ -126,7 +126,6 @@ galaxy_config:
     job_config: "{{ galaxy_job_config }}" # Use the variable we defined above
     # SQL Performance
     slow_query_log_threshold: 5
-    enable_per_request_sql_debugging: true
     # File serving Performance
     nginx_x_accel_redirect_base: /_x_accel_redirect
     # Local SSD cache (Singularity container caches remain on NFS in container_resolvers_conf.yml.j2)
@@ -182,11 +181,12 @@ galaxy_config:
     statsd_host: localhost
     statsd_influxdb: true
     sentry_dsn: "{{ SENTRY_DSN_URL if GALAXY_SENTRY_DSN | length > 0 else '' }}"
-    sentry_traces_sample_rate: 1.0
+    sentry_traces_sample_rate: 0.01
     # User preferences
     user_preferences_extra_conf_path: "{{ galaxy_config_dir }}/user_preferences_extra_conf.yml"
-    # Email
+    # Email (implicit TLS on port 465 via smtplib.SMTP_SSL default; omitting :465 keeps TLS SNI clean)
     smtp_server: mail.smtp2go.com
+    smtp_ssl: true
     smtp_username: "{{ SMTP2GO_USERNAME }}"
     smtp_password: "{{ SMTP2GO_PASSWORD }}"
     email_from: UseGalaxy.ca <no-reply@usegalaxy.ca> # dummy from
