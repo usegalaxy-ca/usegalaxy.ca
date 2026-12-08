@@ -83,7 +83,7 @@
     - galaxyproject.galaxy
     - role: usegalaxy_ca.tpv_auto_lint
       become: true
-      become_user: "{{ galaxy_user_name }}"
+      become_user: "{{ galaxy_privsep_user }}"
     - usegalaxy_ca.maintenance
     - galaxyproject.tiaas2
     - galaxyproject.nginx
@@ -104,10 +104,13 @@
       ansible.builtin.import_role:
         name: usegalaxy_ca.service_account
       become: false
-    - name: restrict permissions on galaxy vault config
+    - name: restrict permissions on sensitive galaxy config files
       ansible.builtin.file:
-        path: "{{ galaxy_config.galaxy.vault_config_file }}"
+        path: "{{ item }}"
         mode: "0640"
+      loop:
+        - "{{ galaxy_config.galaxy.vault_config_file }}"
+        - "{{ galaxy_config.galaxy.oidc_backends_config_file }}"
       become: true
       become_user: "{{ galaxy_privsep_user }}"
     - name: deploy allocation groups python script

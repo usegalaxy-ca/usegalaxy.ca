@@ -1,18 +1,35 @@
 ---
-- name: Create TPV mutable dir
+- name: Ensure TPV mutable dir exists
   ansible.builtin.file:
     state: directory
     path: "{{ tpv_mutable_dir }}"
-    mode: 0775
+
+- name: Restrict permissions on Galaxy config directory
+  ansible.builtin.file:
+    state: directory
+    path: "{{ galaxy_config_dir }}"
+    mode: "2755"
+
+- name: Restrict permissions on TPV config directory
+  ansible.builtin.file:
+    state: directory
+    path: "{{ tpv_config_dir }}"
+    mode: "2750"
+
+- name: Copy local TPV rules to mutable directory
+  ansible.builtin.copy:
+    src: "{{ tpv_local_rules_src }}"
+    dest: "{{ tpv_mutable_dir }}/tpv_rules_local.yml"
+    mode: "0640"
 
 - name: Copy TPV lint-and-copy-script
   ansible.builtin.template:
     src: tpv-lint-and-copy.sh.j2
     dest: "{{ tpv_mutable_dir }}/tpv-lint-and-copy.sh"
-    owner: galaxy
-    group: galaxy
-    mode: 0770
+    mode: "0750"
 
 - name: Execute TPV lint-and-copy-script
   ansible.builtin.command:
     cmd: "{{ tpv_mutable_dir }}/tpv-lint-and-copy.sh"
+  register: tpv_lint_result
+  changed_when: "'UPDATED:' in tpv_lint_result.stdout"

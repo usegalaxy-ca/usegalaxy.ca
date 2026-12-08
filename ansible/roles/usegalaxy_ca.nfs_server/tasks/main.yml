@@ -57,13 +57,29 @@
     mode: 0775
   with_items:
     - /mnt/volume/galaxy
-    - /mnt/volume/galaxy/config
     - /mnt/volume/galaxy/local_tools
     - /mnt/volume/galaxy/server
     - /mnt/volume/galaxy/venv
     - /mnt/volume/galaxy/var
-    - /mnt/volume/galaxy/var/total_perspective_vortex
+
+- name: Create galaxy config folder
+  ansible.builtin.file:
+    path: /mnt/volume/galaxy/config
+    owner: pgalaxy
+    group: galaxy
+    state: directory
+    mode: "2755"
+
+- name: Create restricted TPV folder structure
+  ansible.builtin.file:
+    path: "{{ item }}"
+    owner: pgalaxy
+    group: galaxy
+    state: directory
+    mode: "2750"
+  loop:
     - /mnt/volume/galaxy/config/TPV_DO_NOT_TOUCH
+    - /mnt/volume/galaxy/var/total_perspective_vortex
 
 - name: Create galaxy folder structure for data directories
   file:
@@ -82,7 +98,6 @@
     state: directory
     mode: "2775"
   with_items:
-    - /mnt/volume/galaxy/var/total_perspective_vortex
     - /mnt/volume/galaxy/var/log
 
 - name: Check every exported folder exists
