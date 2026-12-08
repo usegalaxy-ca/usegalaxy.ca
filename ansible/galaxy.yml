@@ -44,15 +44,61 @@
         owner: "{{ galaxy_user.name }}"
         group: "{{ galaxy_group.name }}"
         mode: "0755"
+    - name: ensure uv install directory exists
+      ansible.builtin.file:
+        path: "/opt/uv/{{ uv_version }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+    - name: download and extract uv {{ uv_version }}
+      ansible.builtin.unarchive:
+        src: "https://github.com/astral-sh/uv/releases/download/{{ uv_version }}/uv-x86_64-unknown-linux-gnu.tar.gz"
+        dest: "/opt/uv/{{ uv_version }}"
+        remote_src: true
+        owner: root
+        group: root
+        creates: "/opt/uv/{{ uv_version }}/uv-x86_64-unknown-linux-gnu/uv"
+    - name: symlink uv into /usr/local/bin
+      ansible.builtin.file:
+        src: "/opt/uv/{{ uv_version }}/uv-x86_64-unknown-linux-gnu/uv"
+        dest: /usr/local/bin/uv
+        state: link
+        owner: root
+        group: root
+    - name: ensure galaxy standalone python directories exist on NFS
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0755"
+      loop:
+        - "{{ galaxy_python_dir }}"
+        - "{{ galaxy_python_dir }}/bin"
+      become: true
+      become_user: "{{ galaxy_privsep_user }}"
+    - name: install standalone Python {{ galaxy_python_version }} on NFS with uv
+      ansible.builtin.command:
+        cmd: "/usr/local/bin/uv python install {{ galaxy_python_version }}"
+        creates: "{{ galaxy_python_dir }}/bin/python{{ galaxy_python_version }}"
+      become: true
+      become_user: "{{ galaxy_privsep_user }}"
+      environment:
+        UV_PYTHON_INSTALL_DIR: "{{ galaxy_python_dir }}"
+        UV_PYTHON_BIN_DIR: "{{ galaxy_python_dir }}/bin"
+        UV_CACHE_DIR: "/tmp/uv-cache-{{ galaxy_privsep_user }}"
+      register: uv_python_install
+    - name: ensure standalone Python on NFS is readable by galaxy on compute nodes
+      ansible.builtin.command:
+        cmd: "chmod -R a+rX,go-w {{ galaxy_python_dir }}"
+      become: true
+      become_user: "{{ galaxy_privsep_user }}"
+      when: uv_python_install is changed
   roles:
     # Must precede galaxyproject.galaxy: its restart handler is flushed inside
     # galaxyproject.nginx (ssl-external.yml), and the Slurm runner needs libdrmaa.
     - usegalaxy_ca.drmaa
     - galaxyproject.galaxy
     - role: usegalaxy_ca.tpv_auto_lint
-      become: true
-      become_user: "{{ galaxy_user_name }}"
-    - role: galaxyproject.miniconda
       become: true
       become_user: "{{ galaxy_user_name }}"
     - usegalaxy_ca.maintenance

@@ -268,7 +268,7 @@ class Config():
         except Exception as e:
             raise Exception('An error occurred while parsing the database connection string:\n' + str(e))
 
-        if self.protocol != 'postgresql':
+        if self.protocol not in ('postgresql', 'postgresql+psycopg', 'postgresql+psycopg2'):
             raise Exception('Only postgresql is supported')
         if self.database != 'galaxy':
             raise Exception('Only the galaxy database is supported')

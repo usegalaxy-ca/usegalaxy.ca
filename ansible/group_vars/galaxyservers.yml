@@ -7,8 +7,12 @@ galaxy_privsep_user: pgalaxy
 galaxy_config_perms: 0664
 galaxy_layout: root-dir
 galaxy_root: /mnt/nfs/galaxy
+uv_version: "0.12.23"
+galaxy_python_version: "3.14"
+galaxy_python_dir: "{{ galaxy_root }}/python"
 galaxy_server_dir: "{{ galaxy_root }}/server"
-galaxy_venv_dir: "{{ galaxy_root }}/venv"
+galaxy_venv_dir: "{{ galaxy_root }}/venv-{{ galaxy_python_version }}"
+galaxy_virtualenv_command: "{{ galaxy_python_dir }}/bin/python{{ galaxy_python_version }} -m venv"
 galaxy_config_dir: "{{ galaxy_root }}/config"
 galaxy_config_file: "{{ galaxy_config_dir }}/galaxy.yml"
 galaxy_mutable_data_dir: "{{ galaxy_root }}/var"
@@ -27,9 +31,6 @@ tpv_privsep: true
 galaxy_commit_id: release_26.1
 galaxy_force_checkout: true
 galaxy_gravity_graceful_start_if_stopped: true
-miniconda_prefix: "{{ galaxy_tool_dependency_dir }}/_conda"
-miniconda_version: 24.1.2
-miniconda_channels: ["conda-forge", "defaults"]
 
 # Galaxy Job Configuration
 galaxy_job_config:
@@ -89,7 +90,7 @@ galaxy_config:
       - john.davis@jhu.edu
       - charles.coulombe@calculquebec.ca
       - Jerome.Fortin3@USherbrooke.ca
-    database_connection: "postgresql://{{ galaxy_user_name }}:{{ galaxy_postgres_password }}@{{ groups['dbservers'][0] }}:5432/{{ galaxy_db_name }}"
+    database_connection: "postgresql+psycopg://{{ galaxy_user_name }}:{{ galaxy_postgres_password }}@{{ groups['dbservers'][0] }}:5432/{{ galaxy_db_name }}"
     database_engine_option_pool_size: 10
     database_engine_option_max_overflow: 20
     object_store_store_by: uuid
