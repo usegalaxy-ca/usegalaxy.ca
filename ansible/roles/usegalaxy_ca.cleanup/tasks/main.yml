@@ -12,4 +12,4 @@
     user: galaxy
     hour: "{{ galaxy_cleanup_cron_hour }}"
     minute: 0
-    job: bash /opt/cleanup.sh 2>&1 | tee {{ galaxy_log_dir }}/cleanup_daily-$(date +\%F).log;
+    job: "bash /opt/cleanup.sh >> {{ galaxy_log_dir }}/cleanup_daily.log 2>&1"
