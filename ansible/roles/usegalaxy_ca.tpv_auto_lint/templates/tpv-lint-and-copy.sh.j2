@@ -11,6 +11,7 @@ TPV_DIR_NAME="{{ tpv_config_dir_name }}"
 JOB_CONFIG_FILE="{{ galaxy_job_config_file }}"
 GALAXY_GROUP="{{ galaxy_group.name | default(galaxy_user_name) }}"
 
+{% raw %}
 files=("$TPV_MUTABLE_DIR"/*.yml)
 if [ ${#files[@]} -eq 0 ]; then
     echo "No TPV YAML files found in $TPV_MUTABLE_DIR" >&2
@@ -56,3 +57,4 @@ for f in "${files[@]}"; do
     tmp=""
     echo "UPDATED: $FNAME"
 done
+{% endraw %}
