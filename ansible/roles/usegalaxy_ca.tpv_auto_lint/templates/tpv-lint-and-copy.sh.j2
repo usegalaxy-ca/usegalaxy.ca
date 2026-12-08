@@ -1,5 +1,7 @@
-#!/bin/bash
-# Script that copies files to TPV config dir, only if linting is successful
+#!/usr/bin/env bash
+# Script that lints and atomically installs TPV rules into the active TPV config dir.
+set -euo pipefail
+shopt -s nullglob
 
 PYTHONPATH="{{ galaxy_root }}/server/lib"
 VENV="{{ galaxy_venv_dir }}"
@@ -7,24 +9,52 @@ TPV_MUTABLE_DIR="{{ tpv_mutable_dir }}"
 TPV_DIR="{{ tpv_config_dir }}"
 TPV_DIR_NAME="{{ tpv_config_dir_name }}"
 JOB_CONFIG_FILE="{{ galaxy_job_config_file }}"
+GALAXY_GROUP="{{ galaxy_group.name | default(galaxy_user_name) }}"
 
-. $VENV/bin/activate
+{% raw %}
+files=("$TPV_MUTABLE_DIR"/*.yml)
+if [ ${#files[@]} -eq 0 ]; then
+    echo "No TPV YAML files found in $TPV_MUTABLE_DIR" >&2
+    exit 1
+fi
 
-for f in "$TPV_MUTABLE_DIR"/*.yml; do
-        FNAME=$(basename "$f")
-        if PYTHONPATH=$PYTHONPATH tpv lint "$f"; then
-                echo "lint successful, checking job configuration..."
-                if grep -q "$TPV_DIR_NAME/$FNAME" "$JOB_CONFIG_FILE"; then
-                        echo "$FNAME is present in job configuration, copying..."
-                        [[ $(type -t cp) == "alias" ]] && unalias cp
-                        cp -b "$f" "$TPV_DIR/$FNAME" {% if tpv_privsep %}&& chown {{ galaxy_user_name }}:{{ galaxy_user_name }} "$TPV_DIR/$FNAME" {% endif %}
-
-                else
-                        echo "$FNAME is not present in job configuration, exiting..."
-                        exit 3 && true
-                fi
-        else
-                echo "lint failed, '$FNAME' was not copied"
-                exit 3 && true
+tmp=""
+cleanup() {
+    if [ -n "$tmp" ]; then
+        rm -f "$tmp"
     fi
+}
+trap cleanup EXIT
+
+for f in "${files[@]}"; do
+    FNAME=$(basename "$f")
+    if ! PYTHONPATH="$PYTHONPATH" "$VENV/bin/tpv" lint "$f"; then
+        echo "lint failed, '$FNAME' was not copied" >&2
+        exit 3
+    fi
+
+    echo "lint successful, checking job configuration..."
+    if ! grep -q "$TPV_DIR_NAME/$FNAME" "$JOB_CONFIG_FILE"; then
+        echo "$FNAME is not present in job configuration, exiting..." >&2
+        exit 3
+    fi
+
+    dest="$TPV_DIR/$FNAME"
+    rm -f "${dest}~"
+    if [ -f "$dest" ] && [ -O "$dest" ] && [ "$(stat -c '%G:%a' "$dest")" = "$GALAXY_GROUP:640" ] && cmp -s "$f" "$dest"; then
+        echo "UNCHANGED: $FNAME"
+        continue
+    fi
+
+    echo "$FNAME is present in job configuration, installing..."
+    tmp=$(mktemp "$TPV_DIR/.${FNAME}.tmp.XXXXXX")
+    cp "$f" "$tmp"
+    if [ "$(stat -c '%G' "$tmp")" != "$GALAXY_GROUP" ]; then
+        chgrp "$GALAXY_GROUP" "$tmp"
+    fi
+    chmod 0640 "$tmp"
+    mv -f "$tmp" "$dest"
+    tmp=""
+    echo "UPDATED: $FNAME"
 done
+{% endraw %}
