@@ -44,3 +44,5 @@ toolshed.g2.bx.psu.edu/repos/rnateam/mirdeep2/rbc_mirdeep2
 toolshed.g2.bx.psu.edu/repos/rnateam/mirdeep2_mapper/rbc_mirdeep2_mapper
 toolshed.g2.bx.psu.edu/repos/rnateam/mirdeep2_quantifier/rbc_mirdeep2_quantifier
 toolshed.g2.bx.psu.edu/repos/saskia-hiltemann/krona_text/krona-text
+toolshed.g2.bx.psu.edu/repos/iuc/sequali/sequali
+toolshed.g2.bx.psu.edu/repos/iuc/breseq/breseq
