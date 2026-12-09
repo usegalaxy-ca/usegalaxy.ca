@@ -8,6 +8,8 @@ grafana_security:
 
 # These datasources will be automatically included into Grafana
 grafana_version: 13.1.1
+# Legacy [alerting] was removed in Grafana 13; empty dict renders [alerting] enabled = false
+grafana_alerting: {}
 grafana_datasources:
   - name: Galaxy
     type: influxdb
