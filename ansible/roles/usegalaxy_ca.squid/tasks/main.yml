@@ -24,3 +24,10 @@
     src: /mnt/volume/squid
     state: link
   when: volumes[inventory_hostname] is defined
+
+- name: Refresh mount facts for Squid cache sizing
+  ansible.builtin.setup:
+    gather_subset:
+      - "!all"
+      - "!min"
+      - mounts

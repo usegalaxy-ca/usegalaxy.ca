@@ -13,6 +13,7 @@
   community.general.filesystem:
     fstype: "{{ item.fstype }}"
     dev: "{{ item.device }}"
+    resizefs: true
   loop: "{{ volumes[inventory_hostname] | list }}"
   when: item.fstype != 'zfs'
 

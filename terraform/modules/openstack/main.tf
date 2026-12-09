@@ -29,9 +29,10 @@ resource "openstack_blockstorage_volume_v3" "volumes" {
   for_each = { for volume in flatten([
                     for instance_name, volumes in var.volume_config: volumes
                         ]): volume.name => volume}
-  name        = "${var.INSTANCE_NAME_PREFIX}-${var.project_name}-${each.key}"
-  volume_type = each.value.type
-  size        = each.value.size
+  name                 = "${var.INSTANCE_NAME_PREFIX}-${var.project_name}-${each.key}"
+  volume_type          = each.value.type
+  size                 = each.value.size
+  enable_online_resize = true
 
   lifecycle {
     prevent_destroy = true

@@ -1,7 +1,22 @@
 cvmfs_role: "localproxy"
 galaxy_cvmfs_repos_enabled: config-repo
-cvmfs_localproxy_cache_mem: 5120
+# Scale Squid RAM cache to ~15% of host RAM (clamped to 256-2048 MB) so memory
+# remains available for Squid's on-disk cache index, OS, and Linux page cache:
+#   staging (p2-3.75gb, ~3.7 GB) -> ~555 MB
+#   prod    (p4-7.5gb,  ~7.4 GB) -> ~1114 MB
+#   prod    (p4-15gb,  ~15.0 GB) -> 2048 MB
+cvmfs_localproxy_cache_mem: "{{ [[((ansible_memtotal_mb | int) * 0.15) | int, 256] | max, 2048] | min }}"
 cvmfs_localproxy_cache_dir:
   dir: /var/spool/squid
-  size: 450000
-cvmfs_localproxy_maximum_object_size_in_memory: 1024
+  # Target 75% of the backing filesystem (/mnt/volume when attached, else /),
+  # leaving headroom for ext4 5% root reservation, swap.state, and burst growth:
+  #   staging (50 GiB)   -> ~37,600 MB
+  #   prod    (500 GiB)  -> ~377,000 MB
+  #   prod    (1000 GiB) -> ~755,000 MB
+  size: >-
+    {%- set vol_mounts = ansible_mounts | selectattr('mount', 'eq', '/mnt/volume') | list -%}
+    {%- set cache_mount = vol_mounts[0] if vol_mounts else (ansible_mounts | selectattr('mount', 'eq', '/') | first) -%}
+    {{ (cache_mount.size_total * 0.75 / (1024 * 1024)) | int }}
+
+# Keep hot CVMFS chunks/catalogs in RAM without letting one huge object evict cache_mem.
+cvmfs_localproxy_maximum_object_size_in_memory: 64
