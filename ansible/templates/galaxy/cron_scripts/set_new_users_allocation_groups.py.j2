@@ -37,7 +37,6 @@ Exit codes:
 """
 
 import base64
-from contextlib import closing
 from datetime import datetime, timedelta, timezone
 import json
 import logging
@@ -48,7 +47,7 @@ import sys
 import tempfile
 
 import bioblend.galaxy
-import psycopg2
+import psycopg
 import requests
 
 logging.basicConfig(
@@ -154,8 +153,8 @@ def decode_id_token_payload(extra_data):
     """Extract and Base64URL-decode the JWT payload from `oidc_user_authnz_tokens.extra_data`.
 
     Galaxy's SQLAlchemy `JSONType` column stores `extra_data` as `BYTEA` on PostgreSQL
-    (returned by psycopg2 as `memoryview`), though other schemas/drivers may yield `bytes`,
-    `str` (`TEXT`), or `dict` (`JSON`/`JSONB`). Decodes the JWT payload segment using
+    (returned by psycopg as `bytes`, or `memoryview` on some drivers), though other schemas
+    may yield `str` (`TEXT`) or `dict` (`JSON`/`JSONB`). Decodes the JWT payload segment using
     RFC 7515 Base64URL (`urlsafe_b64decode`) with modulo-4 `=` padding.
 
     Returns `(payload, None, None)` on success, or `(None, reason, log_level)` when
@@ -163,7 +162,7 @@ def decode_id_token_payload(extra_data):
     """
     if extra_data is None:
         return None, "missing OIDC extra_data", logging.INFO
-    # Step 1: Parse outer `extra_data` JSON object from whichever Python type psycopg2 returned.
+    # Step 1: Parse outer `extra_data` JSON object from whichever Python type psycopg returned.
     try:
         if isinstance(extra_data, (bytes, bytearray, memoryview)):
             data_dict = json.loads(bytes(extra_data).decode("utf-8"))
@@ -393,25 +392,24 @@ def main():
     #    Galaxy stores `galaxy_user.create_time` as a naive UTC timestamp
     #    (`TIMESTAMP WITHOUT TIME ZONE`), so compute a naive UTC cutoff and pass all
     #    parameters via `%s` placeholders. Enforce read-only mode on both PostgreSQL
-    #    (`default_transaction_read_only=on`) and the psycopg2 session (`readonly=True`).
+    #    (`default_transaction_read_only=on`) and the psycopg session (`read_only=True`).
     cutoff_utc = datetime.now(timezone.utc).replace(tzinfo=None) - LOOKBACK_WINDOW
 
     try:
-        with closing(
-            psycopg2.connect(
-                database=GALAXY_DB_NAME,
-                user=GALAXY_DB_USER,
-                password=GALAXY_DB_PASSWORD,
-                host=GALAXY_DB_HOST,
-                port=5432,
-                connect_timeout=GALAXY_DB_CONNECT_TIMEOUT,
-                options=(
-                    f"-c statement_timeout={GALAXY_DB_STATEMENT_TIMEOUT_MS} "
-                    "-c default_transaction_read_only=on"
-                ),
-            )
+        with psycopg.connect(
+            dbname=GALAXY_DB_NAME,
+            user=GALAXY_DB_USER,
+            password=GALAXY_DB_PASSWORD,
+            host=GALAXY_DB_HOST,
+            port=5432,
+            connect_timeout=GALAXY_DB_CONNECT_TIMEOUT,
+            autocommit=True,
+            options=(
+                f"-c statement_timeout={GALAXY_DB_STATEMENT_TIMEOUT_MS} "
+                "-c default_transaction_read_only=on"
+            ),
         ) as conn:
-            conn.set_session(readonly=True, autocommit=True)
+            conn.read_only = True
             with conn.cursor() as cursor:
                 cursor.execute(
                     UNASSIGNED_USERS_QUERY,
@@ -422,7 +420,7 @@ def main():
                     ),
                 )
                 rows = cursor.fetchall()
-    except psycopg2.Error as exc:
+    except psycopg.Error as exc:
         logging.error("PostgreSQL query failed: %s", _summarize_text(exc))
         return 1
 
