@@ -123,6 +123,10 @@ This is controlled by two variables, set in `group_vars/nfsservers.yml`:
   `host_vars/staging-usegal-nfs.yml` for an example.
 - `nfs_swap_size_gb` — swapfile size in GB, defaults to `4`.
 
+### ZFS Snapshots
+
+ZFS auto-snapshots keep 24 hourly, 7 daily, 4 weekly, and 2 monthly snapshots (`usegalaxy_ca.volume`). Because snapshots retain deleted blocks until they expire, running `cleanup.sh` or `pgcleanup.py` will not immediately free ZFS space; inspect snapshot usage with `zfs list -o name,used,usedds,usedsnap,avail` and prune old snapshots with `zfs destroy` if a pool nears capacity.
+
 ## Training
 
 In terraform/modules/openstack/ansible.tf change "main_nodes" to include all nodes that are *not* reserved for training. The following code for example will reverse all nodes with index 0 for training.

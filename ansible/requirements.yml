@@ -55,6 +55,9 @@ collections:
   # Docker
   - name: community.docker
     version: 3.10.4
+  # General
+  - name: community.general
+    version: 7.4.0
   # PostgreSQL
   - name: community.postgresql
     version: 4.2.0
