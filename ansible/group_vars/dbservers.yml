@@ -153,5 +153,8 @@ telegraf_plugins_extra:
       - data_format = "influx"
       - interval = "2m"
 
+# ZFS
+zfs_arc_max_ratio: 0.20
+
 #TSM
 tsm_user: usegalaxy-db
