@@ -39,9 +39,57 @@ tiaas_postgresql_objects_privileges:
     privs: USAGE,SELECT
 postgresql_pg_hba_conf:
   - host all all {{ galaxy_subnet }} md5
+# PostgreSQL server tuning (written to conf.d/25ansible_postgresql.conf by galaxyproject.postgresql).
+# Only non-default settings (for PG 14/16 on 4-vCPU p4-7.5gb) are listed; PG defaults handle
+# port (5432), password_encryption (scram-sha-256), superuser_reserved_connections (3),
+# huge_pages (try), wal_buffers (-1 -> 16MB when shared_buffers >= 512MB),
+# checkpoint_completion_target (0.9), default_statistics_target (100),
+# max_worker_processes (8), max_parallel_workers_per_gather (2), and max_parallel_maintenance_workers (2).
+# Note: galaxyproject.postgresql only reloads PostgreSQL; parameters marked [restart] stay pending
+# until a planned `sudo systemctl restart postgresql` on dbservers.
 postgresql_conf:
+  # Network & connections
+  # Listen on all interfaces for internal cluster clients (PG default: 'localhost') [restart]
   - listen_addresses: "'*'"
-  - port: 5432
+  # Max concurrent client backends (PG default: 100) [restart].
+  # Galaxy uses pool_size=10 / max_overflow=20 (30/process) across 4 Gunicorn workers (120) +
+  # 2 handlers (60) + Celery (~30-60) + TIaaS/Telegraf/cron (~30) + galaxyctl graceful overlap.
+  - max_connections: 300
+  # Seconds before TCP keepalives on idle connections (PG default: 0 / Linux 7200) [reload].
+  # Prevents OpenStack/Neutron conntrack from silently dropping long-lived idle Galaxy handler connections.
+  - tcp_keepalives_idle: 300
+
+  # Memory (scaled dynamically from VM RAM; assumes ZFS ARC capped at ~20% on dbservers)
+  # Reference values:
+  #   p4-7.5gb (~7433 MB):  shared_buffers=1858MB, effective_cache_size=3716MB, maintenance_work_mem=464MB, work_mem=8MB
+  #   p8-15gb  (~14981 MB): shared_buffers=3745MB, effective_cache_size=7490MB, maintenance_work_mem=936MB, work_mem=17MB
+  # Shared page cache (25% RAM, min 256MB; PG default: 128MB) [restart]
+  - shared_buffers: "{{ [((ansible_memtotal_mb | int) * 0.25) | int, 256] | max }}MB"
+  # Planner hint for total cacheable RAM (allocates no memory; PG default: 4GB) [reload].
+  # Sized at 50% (not ext4's 75%) to reflect shared_buffers (25%) + ZFS ARC cap (~20%).
+  - effective_cache_size: "{{ [((ansible_memtotal_mb | int) * 0.50) | int, 512] | max }}MB"
+  # Memory limit for VACUUM, CREATE INDEX, and Galaxy migrations (1/16 RAM, clamped 128MB-2048MB; PG default: 64MB) [reload]
+  - maintenance_work_mem: "{{ [[((ansible_memtotal_mb | int) * 0.0625) | int, 128] | max, 2048] | min }}MB"
+  # Per-sort/hash operation memory cap per active query ((35% RAM)/300, clamped 4MB-64MB; PG default: 4MB) [reload]
+  - work_mem: "{{ [[(((ansible_memtotal_mb | int) * 0.35) / 300) | int, 4] | max, 64] | min }}MB"
+
+  # WAL & SSD I/O (both prod and staging DB volumes are ZFS on volumes-ssd)
+  # Minimum WAL retained for recycling between checkpoints (PG default: 80MB) [reload]
+  - min_wal_size: 1GB
+  # Soft WAL cap before forcing a checkpoint (PG default: 1GB); cuts ZFS write amplification [reload]
+  - max_wal_size: 4GB
+  # Random vs sequential page fetch cost (PG default: 4.0 for HDD); 1.1 favors index scans on SSD [reload]
+  - random_page_cost: 1.1
+  # Concurrent async disk I/O requests for bitmap heap scans on SSD (PG default: 1) [reload]
+  - effective_io_concurrency: 200
+  # Cap parallel query workers to VM vCPUs (PG default: 8; avoids oversubscribing 4-vCPU p4-7.5gb) [reload]
+  - max_parallel_workers: "{{ [ansible_processor_vcpus | int, 2] | max }}"
+
+  # Observability
+  # Log checkpoint stats to verify max_wal_size tuning (PG 14 default: off; PG 15+ default: on) [reload]
+  - log_checkpoints: "on"
+  # Log statements slower than 5000 ms (matches Galaxy slow_query_log_threshold: 5; PG default: -1 off) [reload]
+  - log_min_duration_statement: 5000
 
 # Telegraf
 telegraf_plugins_extra:

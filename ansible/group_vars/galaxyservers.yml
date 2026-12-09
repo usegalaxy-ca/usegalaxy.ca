@@ -79,6 +79,8 @@ galaxy_config:
   galaxy:
     admin_users: "{{ GALAXY_ADMIN_USERS | from_yaml }}"
     database_connection: "postgresql://{{ galaxy_user_name }}:{{ galaxy_postgres_password }}@{{ groups['dbservers'][0] }}:5432/{{ galaxy_db_name }}"
+    # SQLAlchemy QueuePool per process: 10 persistent + 20 burst = 30 max connections/process
+    # (matches usegalaxy.org default; backed by PostgreSQL max_connections=300 in group_vars/dbservers.yml).
     database_engine_option_pool_size: 10
     database_engine_option_max_overflow: 20
     object_store_store_by: uuid
