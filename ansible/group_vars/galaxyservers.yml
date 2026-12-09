@@ -77,13 +77,7 @@ SENTRY_DSN_URL: "http://{{ GALAXY_SENTRY_DSN }}@{{ groups['monitorservers'][0] }
 
 galaxy_config:
   galaxy:
-    admin_users:
-      - Carol.Gauthier@USherbrooke.ca
-      - aroudgar@sfu.ca
-      - service@admin.com
-      - john.davis@jhu.edu
-      - charles.coulombe@calculquebec.ca
-      - Jerome.Fortin3@USherbrooke.ca
+    admin_users: "{{ GALAXY_ADMIN_USERS | from_yaml }}"
     database_connection: "postgresql://{{ galaxy_user_name }}:{{ galaxy_postgres_password }}@{{ groups['dbservers'][0] }}:5432/{{ galaxy_db_name }}"
     database_engine_option_pool_size: 10
     database_engine_option_max_overflow: 20
