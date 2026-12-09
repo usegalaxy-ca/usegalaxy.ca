@@ -44,6 +44,38 @@
         owner: "{{ galaxy_user.name }}"
         group: "{{ galaxy_group.name }}"
         mode: "0755"
+    - name: install uv {{ uv_version }} from PyPI into a bootstrap venv
+      ansible.builtin.pip:
+        name: "uv=={{ uv_version }}"
+        virtualenv: /opt/uv
+        virtualenv_command: /usr/bin/python3 -m venv
+    - name: ensure galaxy standalone python directories exist on NFS
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0755"
+      loop:
+        - "{{ galaxy_python_dir }}"
+        - "{{ galaxy_python_dir }}/bin"
+      become: true
+      become_user: "{{ galaxy_privsep_user }}"
+    - name: install standalone Python {{ galaxy_python_version }} on NFS with uv
+      ansible.builtin.command:
+        cmd: "/opt/uv/bin/uv python install {{ galaxy_python_version }}"
+        creates: "{{ galaxy_python_dir }}/bin/python{{ galaxy_python_version }}"
+      become: true
+      become_user: "{{ galaxy_privsep_user }}"
+      environment:
+        UV_PYTHON_INSTALL_DIR: "{{ galaxy_python_dir }}"
+        UV_PYTHON_BIN_DIR: "{{ galaxy_python_dir }}/bin"
+        UV_CACHE_DIR: "/tmp/uv-cache-{{ galaxy_privsep_user }}"
+      register: uv_python_install
+    - name: ensure standalone Python on NFS is readable by galaxy on compute nodes
+      ansible.builtin.command:
+        cmd: "chmod -R a+rX,go-w {{ galaxy_python_dir }}"
+      become: true
+      become_user: "{{ galaxy_privsep_user }}"
+      when: uv_python_install is changed
   roles:
     # Must precede galaxyproject.galaxy: its restart handler is flushed inside
     # galaxyproject.nginx (ssl-external.yml), and the Slurm runner needs libdrmaa.
@@ -52,9 +84,6 @@
     - role: usegalaxy_ca.tpv_auto_lint
       become: true
       become_user: "{{ galaxy_privsep_user }}"
-    - role: galaxyproject.miniconda
-      become: true
-      become_user: "{{ galaxy_user_name }}"
     - usegalaxy_ca.maintenance
     - galaxyproject.tiaas2
     - galaxyproject.nginx
