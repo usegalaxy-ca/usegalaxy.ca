@@ -1,7 +1,9 @@
 cvmfs_role: "localproxy"
 galaxy_cvmfs_repos_enabled: config-repo
-cvmfs_localproxy_cache_mem: 5120
+# 15% of RAM (leaves room for Squid's on-disk cache index, OS, and Linux page cache)
+cvmfs_localproxy_cache_mem: "{{ (ansible_memtotal_mb * 0.15) | int }}"
 cvmfs_localproxy_cache_dir:
   dir: /var/spool/squid
-  size: 450000
-cvmfs_localproxy_maximum_object_size_in_memory: 1024
+  # 75% of /mnt/volume (fallback /), leaving headroom for ext4 reserved blocks & swap.state
+  size: "{{ ((ansible_mounts | selectattr('mount', 'eq', '/mnt/volume') | first | default(ansible_mounts | selectattr('mount', 'eq', '/') | first)).size_total * 0.75 / 1024**2) | int }}"
+cvmfs_localproxy_maximum_object_size_in_memory: 64

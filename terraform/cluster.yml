@@ -52,13 +52,13 @@ prod:
         security_groups: [usegal, usegal-slurm]
         count: 16
       - name: slurmexec-lg
-        volume_size: 50
+        volume_size: 250
         volume_type: volumes-ec
         flavor: c16-120gb
         security_groups: [usegal, usegal-slurm]
         count: 6
       - name: slurmexec-xl
-        volume_size: 50
+        volume_size: 500
         volume_type: volumes-ec
         flavor: c32-240gb
         security_groups: [usegal, usegal-slurm]
@@ -93,7 +93,7 @@ prod:
     squid:
       - name: cvmfs-volume
         type: volumes-ec
-        size: 500
+        size: 1000
   floating_ips:
     - ip: 198.168.187.40
       attach_to: galaxy
