@@ -58,6 +58,10 @@ postgresql_conf:
   # Seconds before TCP keepalives on idle connections (PG default: 0 / Linux 7200) [reload].
   # Prevents OpenStack/Neutron conntrack from silently dropping long-lived idle Galaxy handler connections.
   - tcp_keepalives_idle: 300
+  # Terminate sessions left idle in an open transaction (PG default: 0 off) [reload].
+  # Caps leaked Kombu/Galaxy transactions (#299) so they cannot pin autovacuum or migrations for hours/days,
+  # while staying well above Gunicorn's 10m timeout and multi-minute handler/NFS transactions.
+  - idle_in_transaction_session_timeout: "'1h'"
 
   # Memory (scaled dynamically from VM RAM; assumes ZFS ARC capped at ~20% on dbservers)
   # Reference values:

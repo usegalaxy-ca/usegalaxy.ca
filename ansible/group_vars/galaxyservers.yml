@@ -219,7 +219,7 @@ galaxy_config:
           APPTAINER_TMPDIR: /tmp
     celery:
       concurrency: 2
-      loglevel: DEBUG
+      loglevel: INFO
     handlers:
       handler:
         processes: 2
