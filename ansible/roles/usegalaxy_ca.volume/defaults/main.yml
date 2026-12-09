@@ -1,0 +1,3 @@
+---
+zfs_arc_max_ratio: 0.25
+zfs_arc_min_os_ram_mb: 4096

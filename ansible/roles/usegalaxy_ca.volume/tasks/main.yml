@@ -1,20 +1,14 @@
 ---
-- name: install zfsutils-linux
-  apt:
-    name: zfsutils-linux
-    state: present
-
-- name: install zfs-auto-snapshot
-  apt:
-    name: zfs-auto-snapshot
-    state: present
+- name: Set host volume facts
+  ansible.builtin.set_fact:
+    host_volumes: "{{ (volumes | default({})).get(inventory_hostname) or [] }}"
 
 - name: Format Volume
   community.general.filesystem:
     fstype: "{{ item.fstype }}"
     dev: "{{ item.device }}"
     resizefs: true
-  loop: "{{ volumes[inventory_hostname] | list }}"
+  loop: "{{ host_volumes }}"
   when: item.fstype != 'zfs'
 
 - name: Mount Volume
@@ -23,88 +17,152 @@
     src: "{{ item.device }}"
     fstype: "{{ item.fstype }}"
     state: mounted
-  loop: "{{ volumes[inventory_hostname] | list }}"
+  loop: "{{ host_volumes }}"
   when: item.fstype != 'zfs'
 
-- name: Get currently imported ZFS pools
-  command: zpool list -H -o name
-  register: imported_pools
-  changed_when: false
+- name: Configure ZFS pools, ARC, and snapshots
+  when: (host_volumes | selectattr('fstype', 'equalto', 'zfs') | list | length) > 0
+  block:
+    - name: install zfsutils-linux
+      apt:
+        name: zfsutils-linux
+        state: present
 
-- name: Import ZFS zpool
-  command: "zpool import -f pool{{ idx }}"
-  loop: "{{ volumes[inventory_hostname] | list }}"
-  loop_control:
-    index_var: idx
-  when: item.fstype == 'zfs' and ('pool' ~ idx) not in imported_pools.stdout_lines
-  # A pool that was never created (fresh node) also fails to import; that's expected
-  # here and handled by the "Setup ZFS zpool" task below, so don't let it fail the play.
-  ignore_errors: yes
+    - name: install zfs-auto-snapshot
+      apt:
+        name: zfs-auto-snapshot
+        state: present
 
-- name: Setup ZFS zpool
-  command: "zpool create -m {{ item.mount_point }} pool{{ idx }} {{ item.device }}"
-  args:
-    creates: "{{ item.mount_point }}"
-  loop: "{{ volumes[inventory_hostname] | list }}"
-  loop_control:
-    index_var: idx
-  when: item.fstype == 'zfs'
+    - name: Get currently imported ZFS pools
+      command: zpool list -H -o name
+      register: imported_pools
+      changed_when: false
+      check_mode: false
 
-- name: Enable ZFS compression
-  command: "zfs set compression=zstd pool{{ idx }}"
-  loop: "{{ volumes[inventory_hostname] | list }}"
-  loop_control:
-    index_var: idx
-  when: item.fstype == 'zfs'
+    - name: Import ZFS zpool
+      command: "zpool import -f {{ item.pool_name | default('pool' ~ idx, true) }}"
+      loop: "{{ host_volumes }}"
+      loop_control:
+        index_var: idx
+      when: item.fstype == 'zfs' and (item.pool_name | default('pool' ~ idx, true)) not in imported_pools.stdout_lines
+      # A pool that was never created (fresh node) also fails to import; that's expected
+      # here and handled by the "Setup ZFS zpool" task below, so don't let it fail the play.
+      ignore_errors: true
 
-# keep a day of hourly snaps
-- name: Check if hourly ZFS snapshot script exists
-  stat:
-    path: /etc/cron.hourly/zfs-auto-snapshot
-  register: zfs_script_hourly
+    - name: Refresh currently imported ZFS pools
+      command: zpool list -H -o name
+      register: imported_pools_after
+      changed_when: false
+      check_mode: false
 
-- name: Update hourly ZFS snapshot retention
-  replace:
-    path: /etc/cron.hourly/zfs-auto-snapshot
-    regexp: '--keep=\d+'
-    replace: '--keep=24'
-  when: zfs_script_hourly.stat.exists
+    - name: Setup ZFS zpool
+      command: "zpool create -o ashift=12 -O atime=off -m {{ item.mount_point }} {{ item.pool_name | default('pool' ~ idx, true) }} {{ item.device }}"
+      loop: "{{ host_volumes }}"
+      loop_control:
+        index_var: idx
+      when: item.fstype == 'zfs' and (item.pool_name | default('pool' ~ idx, true)) not in imported_pools_after.stdout_lines
 
-# keep 7 daily snaps
-- name: Check if daily ZFS snapshot script exists
-  stat:
-    path: /etc/cron.daily/zfs-auto-snapshot
-  register: zfs_script_daily
+    - name: Configure ZFS dataset properties
+      community.general.zfs:
+        name: "{{ item.pool_name | default('pool' ~ idx, true) }}"
+        state: present
+        extra_zfs_properties:
+          compression: zstd
+          atime: "off"
+          "com.sun:auto-snapshot:frequent": "false"
+      loop: "{{ host_volumes }}"
+      loop_control:
+        index_var: idx
+      when: item.fstype == 'zfs'
 
-- name: Update daily ZFS snapshot retention
-  replace:
-    path: /etc/cron.daily/zfs-auto-snapshot
-    regexp: '--keep=\d+'
-    replace: '--keep=7'
-  when: zfs_script_daily.stat.exists
+    - name: Check if ZFS ARC parameter is available
+      ansible.builtin.stat:
+        path: /sys/module/zfs/parameters/zfs_arc_max
+      register: zfs_arc_max_param
 
-# keep a month of weekly snaps
-- name: Check if weekly ZFS snapshot script exists
-  stat:
-    path: /etc/cron.weekly/zfs-auto-snapshot
-  register: zfs_script_weekly
+    - name: Configure ZFS ARC max size
+      when:
+        - zfs_arc_max_param.stat.exists
+        - (ansible_memtotal_mb | int) > (zfs_arc_min_os_ram_mb | int)
+      vars:
+        zfs_arc_max_mb: "{{ [((ansible_memtotal_mb * (zfs_arc_max_ratio | float)) | int), ((ansible_memtotal_mb | int) - (zfs_arc_min_os_ram_mb | int))] | min }}"
+        zfs_arc_max_bytes: "{{ (zfs_arc_max_mb | int) * 1024 * 1024 }}"
+      block:
+        - name: Persist ZFS ARC max in modprobe config
+          ansible.builtin.copy:
+            dest: /etc/modprobe.d/zfs.conf
+            owner: root
+            group: root
+            mode: "0644"
+            content: |
+              # Managed by Ansible (usegalaxy_ca.volume)
+              options zfs zfs_arc_max={{ zfs_arc_max_bytes }}
+          notify: update initramfs
 
-- name: Update weekly ZFS snapshot retention
-  replace:
-    path: /etc/cron.weekly/zfs-auto-snapshot
-    regexp: '--keep=\d+'
-    replace: '--keep=4'
-  when: zfs_script_weekly.stat.exists
+        - name: Read current ZFS ARC max
+          ansible.builtin.command: cat /sys/module/zfs/parameters/zfs_arc_max
+          register: zfs_arc_max_current
+          changed_when: false
+          check_mode: false
 
-# keep 2 months snaps
-- name: Check if monthly ZFS snapshot script exists
-  stat:
-    path: /etc/cron.monthly/zfs-auto-snapshot
-  register: zfs_script_monthly
+        - name: Apply ZFS ARC max live
+          ansible.builtin.shell: "echo {{ zfs_arc_max_bytes }} > /sys/module/zfs/parameters/zfs_arc_max"
+          when: zfs_arc_max_current.stdout | trim != (zfs_arc_max_bytes | string)
 
-- name: Update monthly ZFS snapshot retention
-  replace:
-    path: /etc/cron.monthly/zfs-auto-snapshot
-    regexp: '--keep=\d+'
-    replace: '--keep=2'
-  when: zfs_script_monthly.stat.exists
+    # disable frequent (15-minute) snaps
+    - name: Disable frequent ZFS auto-snapshot cron job
+      ansible.builtin.file:
+        path: /etc/cron.d/zfs-auto-snapshot
+        state: absent
+
+    # keep a day of hourly snaps
+    - name: Check if hourly ZFS snapshot script exists
+      stat:
+        path: /etc/cron.hourly/zfs-auto-snapshot
+      register: zfs_script_hourly
+
+    - name: Update hourly ZFS snapshot retention
+      replace:
+        path: /etc/cron.hourly/zfs-auto-snapshot
+        regexp: '--keep=\d+'
+        replace: '--keep=24'
+      when: zfs_script_hourly.stat.exists
+
+    # keep 7 daily snaps
+    - name: Check if daily ZFS snapshot script exists
+      stat:
+        path: /etc/cron.daily/zfs-auto-snapshot
+      register: zfs_script_daily
+
+    - name: Update daily ZFS snapshot retention
+      replace:
+        path: /etc/cron.daily/zfs-auto-snapshot
+        regexp: '--keep=\d+'
+        replace: '--keep=7'
+      when: zfs_script_daily.stat.exists
+
+    # keep a month of weekly snaps
+    - name: Check if weekly ZFS snapshot script exists
+      stat:
+        path: /etc/cron.weekly/zfs-auto-snapshot
+      register: zfs_script_weekly
+
+    - name: Update weekly ZFS snapshot retention
+      replace:
+        path: /etc/cron.weekly/zfs-auto-snapshot
+        regexp: '--keep=\d+'
+        replace: '--keep=4'
+      when: zfs_script_weekly.stat.exists
+
+    # keep 2 months snaps
+    - name: Check if monthly ZFS snapshot script exists
+      stat:
+        path: /etc/cron.monthly/zfs-auto-snapshot
+      register: zfs_script_monthly
+
+    - name: Update monthly ZFS snapshot retention
+      replace:
+        path: /etc/cron.monthly/zfs-auto-snapshot
+        regexp: '--keep=\d+'
+        replace: '--keep=2'
+      when: zfs_script_monthly.stat.exists
