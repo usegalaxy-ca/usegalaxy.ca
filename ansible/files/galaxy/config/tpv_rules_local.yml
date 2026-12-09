@@ -5,7 +5,7 @@ tools:
   default:
     abstract: true
     cores: 1
-    mem: cores * 3.8
+    mem: cores * 3.25
     rules:
       - id: require_login
         if: user is None
@@ -16,16 +16,16 @@ tools:
         - pulsar
   toolshed.g2.bx.psu.edu/repos/galaxyp/diann/diann/.*:
     cores: 16
-    mem: 110
+    mem: 115
   toolshed.g2.bx.psu.edu/repos/iuc/dada2_dada/dada2_dada/.*:
     cores: 4
-    mem: 14
+    mem: 13
   toolshed.g2.bx.psu.edu/repos/iuc/dada2_filterandtrim/dada2_filterAndTrim/.*:
     cores: 4
-    mem: 14
+    mem: 13
   toolshed.g2.bx.psu.edu/repos/iuc/dada2_learnerrors/dada2_learnErrors/.*:
     cores: 4
-    mem: 14
+    mem: 13
   toolshed.g2.bx.psu.edu/repos/iuc/dada2_assigntaxonomyaddspecies/.*:
     mem: 50
   toolshed.g2.bx.psu.edu/repos/q2d2/qiime2__dada2__denoise_paired/.*:
@@ -43,6 +43,10 @@ tools:
     cores: 10
     mem: 200
     rules:
+      - id: metaspades_tiny_input_rule
+        if: input_size < 0.05
+        cores: 4
+        mem: 13
       # stubbornly override the shared tpv rule
       - id: tpvdb_metaspades_medium_input_rule
         if: 1 <= input_size < 60
@@ -59,16 +63,39 @@ tools:
     mem: 200
   toolshed.g2.bx.psu.edu/repos/iuc/trinity/trinity/.*:
     cores: 32
-    mem: 200
+    mem: 220
   toolshed.g2.bx.psu.edu/repos/nml/spades/spades/.*:
-    cores: 20
-    mem: 200
+    cores: 8
+    mem: min(max(int(input_size * 32), cores * 3.25), 220)
+    rules:
+      - id: spades_small_input_rule
+        if: input_size < 0.4
+        cores: 4
+      - id: spades_medium_input_rule
+        if: 0.9 <= input_size < 3.6
+        cores: 16
+      - id: spades_large_input_rule
+        if: input_size >= 3.6
+        cores: 32
   toolshed.g2.bx.psu.edu/repos/iuc/minimap2/minimap2/.*:
     cores: 8
-    mem: 200
+    mem: 28
+    rules:
+      - id: minimap2_medium_input_rule
+        if: 2 <= input_size < 15
+        cores: 16
+        mem: 56
+      - id: minimap2_large_input_rule
+        if: 15 <= input_size < 40
+        cores: 16
+        mem: 115
+      - id: minimap2_xlarge_input_rule
+        if: input_size >= 40
+        cores: 16
+        mem: 200
   ^testing$:
     cores: 2
-    mem: cores * 3.8
+    mem: cores * 3.25
     rules:
       - id: admin_only_testing_tool
         if: |
@@ -78,16 +105,58 @@ tools:
           not user or user.email not in admin_users
         fail: Unauthorized. Only admins can execute this tool.
   toolshed.g2.bx.psu.edu/repos/iuc/kraken2/kraken2/.*:
-    mem: 200
+    cores: 16
+    mem: |
+      import os
+      ref_size = None
+      try:
+          options = job.get_param_values(app)
+          table = app.tool_data_tables.get("kraken2_databases")
+          path = table.get_entry("value", options.get("kraken2_database"), "path") if table else None
+          if path:
+              ref_size = os.path.getsize(os.path.join(path, "hash.k2d")) / (1024 ** 3)
+      except OSError:
+          pass
+      min(max(ref_size * 1.2 + 12, 28), 220) if ref_size is not None else 115
+    rules:
+      - id: kraken2_db_too_large
+        if: |
+          import os
+          ref_size = None
+          try:
+              options = job.get_param_values(app)
+              table = app.tool_data_tables.get("kraken2_databases")
+              path = table.get_entry("value", options.get("kraken2_database"), "path") if table else None
+              if path:
+                  ref_size = os.path.getsize(os.path.join(path, "hash.k2d")) / (1024 ** 3)
+          except OSError:
+              pass
+          ref_size is not None and ref_size > 200
+        fail: The selected Kraken2 database exceeds UseGalaxy.ca's maximum node memory (220 GiB). Please select a smaller database (e.g., PlusPFP, PlusPF, Standard, or Standard-16).
+      - id: kraken2_small_db
+        if: |
+          import os
+          ref_size = None
+          try:
+              options = job.get_param_values(app)
+              table = app.tool_data_tables.get("kraken2_databases")
+              path = table.get_entry("value", options.get("kraken2_database"), "path") if table else None
+              if path:
+                  ref_size = os.path.getsize(os.path.join(path, "hash.k2d")) / (1024 ** 3)
+          except OSError:
+              pass
+          ref_size is not None and ref_size <= 12
+        cores: 8
+        mem: 28
   toolshed.g2.bx.psu.edu/repos/devteam/fastqc/fastqc/.*:
     cores: min(max(int(input_size * 4), 1), 16)
-    mem: min(max(int(input_size * 7), 5.6), 120)
+    mem: min(max(int(input_size * 7), 5.6), 56)
   toolshed.g2.bx.psu.edu/repos/bgruening/sylph_profile/sylph_profile/.*:
     cores: 4
     mem: 16
   toolshed.g2.bx.psu.edu/repos/iuc/bwa_mem2/bwa_mem2/.*:
     cores: 32
-    mem: 240
+    mem: 220
     rules:
       - id: bwa_mem2_small_input_rule
         if: input_size < 0.1
@@ -96,7 +165,7 @@ tools:
       - id: bwa_mem2_medium_input_rule
         if: 0.1 <= input_size < 1
         cores: 4
-        mem: 14
+        mem: 13
       - id: bwa_mem2_large_input_rule
         if: 1 <= input_size < 20
         cores: 8
@@ -104,15 +173,15 @@ tools:
       - id: bwa_mem2_pretty_large_input_rule
         if: 20 <= input_size < 100
         cores: 16
-        mem: 120
+        mem: 115
   toolshed.g2.bx.psu.edu/repos/iuc/seqkit_sort/seqkit_sort/.*:
     cores: 1
     mem: 7
   toolshed.g2.bx.psu.edu/repos/iuc/bedtools/bedtools_sortbed/.*:
-    mem: 30
+    mem: 28
   toolshed.g2.bx.psu.edu/repos/iuc/hisat2/hisat2/.*:
     cores: 16
-    mem: 120
+    mem: 115
     rules:
       - id: hisat2_small_input_rule
         if: input_size < 0.5
@@ -125,7 +194,7 @@ tools:
       - id: hisat2_large_input_rule
         if: 15 <= input_size < 30
         cores: 16
-        mem: 58
+        mem: 56
   toolshed.g2.bx.psu.edu/repos/bgruening/flye/flye/.*:
     cores: 8
     mem: min(max(input_size * 4, cores * 3.2), 220)
@@ -139,6 +208,31 @@ tools:
       - id: flye_large_input_rule
         if: input_size >= 28
         cores: 32
+  toolshed.g2.bx.psu.edu/repos/iuc/shovill/shovill/.*:
+    cores: 8
+    mem: min(max(int(input_size * 32), cores * 3.25), 220)
+    rules:
+      - id: shovill_small_input_rule
+        if: input_size < 0.4
+        cores: 4
+      - id: shovill_medium_input_rule
+        if: 0.9 <= input_size < 3.6
+        cores: 16
+      - id: shovill_large_input_rule
+        if: input_size >= 3.6
+        cores: 32
+  toolshed.g2.bx.psu.edu/repos/bgruening/canu/canu/.*:
+    cores: 16
+    mem: 115
+  toolshed.g2.bx.psu.edu/repos/bgruening/lirasearch/lirasearch/.*:
+    cores: 8
+    mem: 28
+  toolshed.g2.bx.psu.edu/repos/iuc/unicycler/unicycler/.*:
+    cores: 16
+    mem: 56
+  toolshed.g2.bx.psu.edu/repos/iuc/bakta/bakta/.*:
+    cores: 8
+    mem: 28
 
 roles:
   training.*:
