@@ -115,9 +115,52 @@
     mode: 0644
   notify: reload nfs
 
+- name: Configure nfsd thread count
+  when: (nfs_server_threads | int) > 0
+  block:
+    - name: Ensure /etc/nfs.conf.d directory exists
+      ansible.builtin.file:
+        path: /etc/nfs.conf.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Persist nfsd thread count in /etc/nfs.conf.d/local.conf
+      ansible.builtin.copy:
+        dest: /etc/nfs.conf.d/local.conf
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          # Managed by Ansible (usegalaxy_ca.nfs_server)
+          [nfsd]
+          threads = {{ nfs_server_threads | int }}
+
 - name: Ensure nfs is running.
   service: "name=nfs-kernel-server state=started enabled=yes"
   when: nfs_exports|length
+
+- name: Apply nfsd thread count live without restarting nfs-server
+  when: (nfs_server_threads | int) > 0
+  block:
+    - name: Check if /proc/fs/nfsd/threads is available
+      ansible.builtin.stat:
+        path: /proc/fs/nfsd/threads
+      register: nfsd_threads_proc
+
+    - name: Read current nfsd thread count
+      ansible.builtin.command: cat /proc/fs/nfsd/threads
+      register: nfsd_threads_current
+      changed_when: false
+      check_mode: false
+      when: nfsd_threads_proc.stat.exists
+
+    - name: Set live nfsd thread count
+      ansible.builtin.shell: "echo {{ nfs_server_threads | int }} > /proc/fs/nfsd/threads"
+      when:
+        - nfsd_threads_proc.stat.exists
+        - (nfsd_threads_current.stdout | default('') | trim) != ((nfs_server_threads | int) | string)
 
 - name: Configure swap
   when: nfs_swap_enabled | bool

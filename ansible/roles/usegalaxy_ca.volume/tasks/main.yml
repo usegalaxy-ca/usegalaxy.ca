@@ -67,7 +67,7 @@
         name: "{{ item.pool_name | default('pool' ~ idx, true) }}"
         state: present
         extra_zfs_properties:
-          compression: zstd
+          compression: lz4
           atime: "off"
           "com.sun:auto-snapshot:frequent": "false"
       loop: "{{ host_volumes }}"
