@@ -44,7 +44,7 @@
   ansible.posix.mount:
     path: "{{ item.0 }}"
     src: "{{ nfs_host }}:{{ item.1 }}"
-    opts: rw,async,noatime,nodiratime
+    opts: "{{ nfs_client_mount_opts }}{{ (',nconnect=' ~ (nfs_client_nconnect | int)) if (nfs_client_nconnect | int) > 1 else '' }}"
     fstype: nfs
     state: mounted
-  loop: "{{ nfs_mnt_folders|zip(nfs_host_folders)|list }}"
+  loop: "{{ nfs_mnt_folders | zip(nfs_host_folders) | list }}"

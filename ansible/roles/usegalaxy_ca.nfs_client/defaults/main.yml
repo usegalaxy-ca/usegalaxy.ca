@@ -1,0 +1,5 @@
+---
+nfs_client_mount_opts: "rw,hard,nosuid,noatime,rsize=1048576,wsize=1048576,_netdev"
+# Parallel TCP connections to the NFS server — scoped to galaxyservers so the
+# 66+ Slurm compute nodes don't open hundreds of sockets or flood nfsd threads.
+nfs_client_nconnect: "{{ 8 if 'galaxyservers' in group_names else 0 }}"
