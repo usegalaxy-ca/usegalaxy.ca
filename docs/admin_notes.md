@@ -129,19 +129,28 @@ ZFS auto-snapshots keep 24 hourly, 7 daily, 4 weekly, and 2 monthly snapshots (`
 
 ## Training
 
-In terraform/modules/openstack/ansible.tf change "main_nodes" to include all nodes that are *not* reserved for training. The following code for example will reverse all nodes with index 0 for training.
+Training jobs run in the `training` Slurm partition (`Nodes: ALL`, `PriorityTier: 20`), while regular jobs run in `main` (`PriorityTier: 10`).
 
-```hcl
-output "main_nodes" {
-     value = "${join(",", [
-         for host in local.ansible_hosts["slurmexecservers"] :
-             host.name if length(regexall(".*0", host.name)) > 0
-     ])}"
- }
+To reserve dedicated nodes for training (excluded from `main`), set `training_reserved` on any `slurmexecservers` tier in `terraform/cluster.yml` (defaults to `0`):
+
+```yaml
+slurmexecservers:
+  - name: slurmexec-xs
+    flavor: p4-15gb
+    count: 15
+    training_reserved: 2  # reserves slurmexec-xs0 and slurmexec-xs1 for training
 ```
-rerun terraform apply and ansible(slurm.yml playbook) to apply
 
-Anyone with a role or belonging to a group with a role that starts with "training" can use training nodes (see current TPV config)
+How scheduling works:
+- For each tier, indices `0` through `training_reserved - 1` are excluded from the `main` partition and given a slightly lower Slurm `Weight` (`RealMemory` vs `RealMemory + 1` on shared nodes) so `training` jobs fill reserved nodes first before spilling onto shared nodes.
+- Because `training` has `Nodes: ALL` and `PriorityTier: 20` (vs `10` on `main`), training workshops can burst across the full cluster and jump ahead of queued `main` jobs without preempting running jobs.
+- Changing `training_reserved` only updates the generated `ansible/group_vars/slurm.yml` (no OpenStack VMs are modified).
+
+To apply changes (no Galaxy restart required):
+1. Run `terraform apply` from `terraform/` to regenerate `ansible/group_vars/slurm.yml`.
+2. Run `./usegalaxy slurm` from `ansible/` to update `slurm.conf` and reload Slurm.
+
+Anyone with a role (or belonging to a group with a role) starting with `training` is routed to the `training` partition (see `ansible/files/galaxy/config/tpv_rules_local.yml`).
 
 ## Pulsar Registry
 

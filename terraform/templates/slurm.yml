@@ -9,7 +9,7 @@ slurm_nodes:
   - name: ${host.name}
     CPUs: ${host.cpu}
     RealMemory: ${host.mem}
-    Weight: ${host.mem}
+    Weight: ${host.training_reserved ? host.mem : host.mem + 1}
 %{ endfor ~}
 %{ endif ~}
 %{ endfor ~}
@@ -18,8 +18,10 @@ slurm_partitions:
   - name: training
     Default: NO
     MaxTime: UNLIMITED
+    PriorityTier: 20
     Nodes: ALL
   - name: main
     Default: YES
     MaxTime: UNLIMITED
+    PriorityTier: 10
     Nodes: ${main_nodes}
