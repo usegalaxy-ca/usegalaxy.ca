@@ -10,6 +10,7 @@ always_direct allow all
 maximum_object_size {{ cvmfs_localproxy_maximum_object_size | default(1024) }} MB
 collapsed_forwarding on
 minimum_expiry_time 0
+max_filedescriptors 16384
 
 {% if cvmfs_localproxy_cache_dir is defined %}
 cache_dir {{ cvmfs_localproxy_cache_dir.type | default('aufs') }} {{ cvmfs_localproxy_cache_dir.dir }} {{ cvmfs_localproxy_cache_dir.size }} 16 256
