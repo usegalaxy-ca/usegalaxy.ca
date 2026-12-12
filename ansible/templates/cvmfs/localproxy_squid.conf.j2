@@ -1,0 +1,19 @@
+##
+## This file is managed by Ansible. ALL CHANGES WILL BE OVERWRITTEN.
+##
+
+http_port 3128 accel
+http_access allow all
+always_direct allow all
+
+# Must precede cache_dir so Squid does not cap disk caching at its 4 MB default
+maximum_object_size {{ cvmfs_localproxy_maximum_object_size | default(1024) }} MB
+collapsed_forwarding on
+minimum_expiry_time 0
+
+{% if cvmfs_localproxy_cache_dir is defined %}
+cache_dir {{ cvmfs_localproxy_cache_dir.type | default('aufs') }} {{ cvmfs_localproxy_cache_dir.dir }} {{ cvmfs_localproxy_cache_dir.size }} 16 256
+{% endif %}
+
+cache_mem {{ cvmfs_localproxy_cache_mem }} MB
+maximum_object_size_in_memory {{ cvmfs_localproxy_maximum_object_size_in_memory | default(64) }} MB
