@@ -1,4 +1,6 @@
 cvmfs_role: "localproxy"
+# Ubuntu 24.04 cloud images omit lsb-release, leaving ansible_lsb.distribution empty
+cvmfs_apt_distribution: "{{ ansible_distribution_release }}"
 galaxy_cvmfs_repos_enabled: config-repo
 cvmfs_squid_conf_src: templates/cvmfs/localproxy_squid.conf.j2
 # 40% of RAM (~3000 MB prod, ~1480 MB staging); leaves headroom for Squid's on-disk cache index, OS, and Linux page cache
