@@ -1,3 +1,68 @@
+# Crawler blocking and rate-limit maps (modeled on usegalaxy.org rate_limit.conf)
+map $http_user_agent $is_blocked_crawler_ua {
+	default 0;
+{% if nginx_blocked_crawler_user_agents | default([]) | length > 0 %}
+	"~*({{ nginx_blocked_crawler_user_agents | join('|') }})" 1;
+{% endif %}
+}
+
+# Allow blocked crawlers to fetch /robots.txt and never interfere with Certbot ACME
+map "$is_blocked_crawler_ua:$uri" $block_crawler {
+	default 0;
+	"~^1:/robots\.txt$" 0;
+	"~^1:/\.well-known/" 0;
+	"~^1:" 1;
+}
+
+# Exempt specific paths from rate limiting entirely
+map $request_uri $path_exempt {
+	~^/api/upload/resumable_upload "exempt";
+	~^/api/job_files "exempt";
+	~^/static/plugins "exempt";
+	default "not_exempt";
+}
+
+# Key per-client rate limits on session cookie when present, otherwise client IP
+# (keeps workshop/training users behind a shared campus NAT IP in separate buckets)
+map $cookie_galaxysession $cookie_key {
+	default $binary_remote_addr;
+	"~.+" $cookie_galaxysession;
+}
+
+# Prefer API key over cookie/IP; empty key disables limit_req for exempt paths
+map "$http_x_api_key:$path_exempt" $zone_key {
+	"~^.*:exempt$" "";
+	"~^.+:not_exempt$" $http_x_api_key;
+	default $cookie_key;
+}
+
+# Exempt trusted infrastructure CIDRs (e.g., UCSC Genome Browser)
+geo $geo_exempt_key {
+	default 0;
+{% for cidr in nginx_rate_limit_exempt_cidrs | default([]) %}
+	{{ cidr }} 1;
+{% endfor %}
+}
+
+map "$zone_key:$geo_exempt_key" $rate_limit_key {
+	default $zone_key;
+	"~.*:1$" "";
+}
+
+# Cookie-less requests (and optional UAs) to /histories/* share one 1r/s bucket
+# to stop distributed headless-browser scrapers rotating across proxy IPs
+map "$cookie_galaxysession|$http_user_agent" $history_page_limit_key {
+	default "";
+	"~^[|]" "shared";
+{% for ua in nginx_history_page_limit_user_agents | default([]) %}
+	"~{{ ua }}" "shared";
+{% endfor %}
+}
+
+limit_req_zone $rate_limit_key zone=relaxed:10m rate=8r/s;
+limit_req_zone $rate_limit_key zone=strict:10m rate=4r/s;
+limit_req_zone $history_page_limit_key zone=history_pages:1m rate=1r/s;
+
 upstream galaxy {
 	server {{ galaxy_config.gravity.gunicorn[0].bind }};
 	server {{ galaxy_config.gravity.gunicorn[1].bind }};
@@ -14,6 +79,10 @@ server {
 	access_log  syslog:server=unix:/dev/log;
 	error_log   syslog:server=unix:/dev/log;
 
+	if ($block_crawler) {
+		return 403;
+	}
+
     {% if MAINTENANCE_MODE | bool %}
     location / {
         add_header Cache-Control 'no-cache';
@@ -27,6 +96,27 @@ server {
 	# The most important location block, by default all requests are sent to gunicorn
 	# If you serve galaxy at a path like /galaxy, change that below (and all other locations!)
 	location / {
+		limit_req zone=relaxed burst=50 nodelay;
+		limit_req_status 429;
+		try_files false @galaxy;
+	}
+
+	# Heavy SPA history pages frequently walked anonymously by distributed headless crawlers
+	location ~ ^/histories(/|$) {
+		limit_req zone=history_pages burst=10 nodelay;
+		limit_req zone=relaxed burst=50 nodelay;
+		limit_req_status 429;
+		try_files false @galaxy;
+	}
+
+	# Stricter per-client rate limit on Galaxy API endpoints (exempts tusd/job_files via map)
+	location /api/ {
+		limit_req zone=strict burst=50 nodelay;
+		limit_req_status 429;
+		try_files false @galaxy;
+	}
+
+	location @galaxy {
 		# This is the backend to send the requests to.
 		proxy_pass http://galaxy;
 
@@ -126,8 +216,10 @@ server {
 		          $vis_d/static/$static_file =404;
 	}
 
-	location /robots.txt {
-		alias {{ galaxy_server_dir }}/static/robots.txt;
+	location = /robots.txt {
+		default_type text/plain;
+		expires 24h;
+		return 200 "User-agent: *\nUser-agent: AdsBot-Google\nUser-agent: AdsBot-Google-Mobile\nUser-agent: Google-InspectionTool\nUser-agent: GoogleOther\nDisallow: /display?\nDisallow: /display_as?\nDisallow: /training-material/\nDisallow: /tool_runner?\nDisallow: /datasets\nDisallow: /histories\nDisallow: /api/datasets\nDisallow: /api/histories\nDisallow: /api/invocations\nDisallow: /api/jobs\n{% if nginx_blocked_crawler_user_agents | default([]) | length > 0 %}\n{% for ua in nginx_blocked_crawler_user_agents %}User-agent: {{ ua }}\n{% endfor %}Disallow: /\n{% endif %}";
 	}
 
 	location /favicon.ico {
