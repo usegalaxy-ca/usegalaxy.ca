@@ -64,16 +64,22 @@ limit_req_zone $rate_limit_key zone=strict:10m rate=4r/s;
 limit_req_zone $history_page_limit_key zone=history_pages:1m rate=1r/s;
 
 upstream galaxy {
+	least_conn;
 	server {{ galaxy_config.gravity.gunicorn[0].bind }};
 	server {{ galaxy_config.gravity.gunicorn[1].bind }};
 }
 
 server {
 	# Listen on port 443
-	listen        *:443 ssl default_server;
+	listen        *:443 ssl http2 default_server;
 	add_header Strict-Transport-Security "max-age=31536000" always;
 	# The virtualhost is our domain name
 	server_name   "{{ inventory_hostname }}";
+
+	# For large response headers (e.g. /api/unprivileged_tools, OIDC redirects)
+	proxy_buffer_size       32k;
+	proxy_buffers           8 32k;
+	proxy_busy_buffers_size 64k;
 
 	# Our log files will go to journalctl
 	access_log  syslog:server=unix:/dev/log;
@@ -107,6 +113,24 @@ server {
 		limit_req zone=relaxed burst=50 nodelay;
 		limit_req_status 429;
 		try_files false @galaxy;
+	}
+
+	# Stream dataset collection archive downloads directly instead of spooling to local disk
+	location ~ ^/api/dataset_collections/([^/]+)/download/?$ {
+		limit_req zone=strict burst=50 nodelay;
+		limit_req_status 429;
+		proxy_buffering off;
+		proxy_pass http://galaxy;
+
+		proxy_set_header Host $http_host;
+		proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+		proxy_set_header X-Forwarded-Proto $scheme;
+		proxy_set_header Upgrade $http_upgrade;
+
+		proxy_connect_timeout       600;
+		proxy_send_timeout          600;
+		proxy_read_timeout          600;
+		send_timeout                600;
 	}
 
 	# Stricter per-client rate limit on Galaxy API endpoints (exempts tusd/job_files via map)
@@ -174,6 +198,9 @@ server {
 	location /api/upload/resumable_upload {
 		# Disable request and response buffering
 		proxy_request_buffering     off;
+		# Over HTTP/2 an unbuffered request body gets a stream window of max(client_body_buffer_size,
+		# http2_body_preread_size) (64k default), which throttles tusd PATCHes over high-RTT links.
+		client_body_buffer_size     8m;
 		proxy_buffering             off;
 		proxy_http_version          1.1;
 
