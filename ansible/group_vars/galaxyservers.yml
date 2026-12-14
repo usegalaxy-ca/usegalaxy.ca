@@ -315,6 +315,32 @@ nginx_conf_http:
 nginx_ssl_role: usegalaxy_eu.certbot
 nginx_conf_ssl_certificate: /etc/ssl/certs/fullchain.pem
 nginx_conf_ssl_certificate_key: /etc/ssl/user/privkey-www-data.pem
+# Bulk AI training and SEO crawlers blocked with 403 (except /robots.txt and /.well-known/).
+# Keep search engines (Googlebot, Bingbot, Applebot), monitors (UptimeRobot), and on-demand
+# user fetchers (ChatGPT-User, Claude-User, Perplexity-User) out of this list.
+# Entries are plain substring tokens (no regex metacharacters) reused in both nginx map and robots.txt.
+nginx_blocked_crawler_user_agents:
+  - Bytespider
+  - ElevenlabsCrawler
+  - Reflectionbot
+  - PerplexityBot
+  - GPTBot
+  - ClaudeBot
+  - anthropic-ai
+  - CCBot
+  - Amazonbot
+  - meta-externalagent
+  - AhrefsBot
+  - SemrushBot
+  - MJ12bot
+  - DotBot
+  - PetalBot
+# CIDRs exempt from per-client rate limiting (e.g., UCSC Genome Browser)
+nginx_rate_limit_exempt_cidrs:
+  - 128.114.119.0/24
+# Optional nginx map regexes (avoid backslashes) to force into the shared 1r/s /histories/* bucket
+# even if a headless crawler sends a galaxysession cookie (see usegalaxy.org rate_limit.conf).
+nginx_history_page_limit_user_agents: []
 
 # TUS
 tusd_version: v1.13.0
