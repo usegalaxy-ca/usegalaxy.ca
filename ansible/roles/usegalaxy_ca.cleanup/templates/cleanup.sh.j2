@@ -16,12 +16,13 @@ flock -n "$lockfd" || { echo "$(date -Is) Cleanup in process. Exiting..."; exit 
 /bin/find {{ galaxy_tus_upload_store }} -mindepth 1 -maxdepth 1 -mtime +{{ galaxy_tus_retention_days }} ! -name '.nfs*' -exec rm -rvf {} + >> {{ galaxy_log_dir }}/cleanup_tus_upload.log 2>&1
 
 # pgcleanup, clean up datasets that have been deleted for more than {{ galaxy_pgcleanup_days }} days
+# Use PGOPTIONS instead of -w 128MB: pgcleanup.py's `SET work_mem TO :work_mem` fails under psycopg 3 server-side binds.
 cd {{ galaxy_server_dir }} || exit 1
-{{ galaxy_venv_dir }}/bin/python ./scripts/cleanup_datasets/pgcleanup.py --no-update-time -w 128MB --config-file {{ galaxy_config_file }} --log-dir {{ galaxy_log_dir }} --older-than {{ galaxy_pgcleanup_days }} {{ galaxy_pgcleanup_actions | join(' ') }} >> {{ galaxy_log_dir }}/cleanup_datasets.log 2>&1
+PGOPTIONS="-c work_mem=128MB" {{ galaxy_venv_dir }}/bin/python ./scripts/cleanup_datasets/pgcleanup.py --no-update-time --config-file {{ galaxy_config_file }} --log-dir {{ galaxy_log_dir }} --older-than {{ galaxy_pgcleanup_days }} {{ galaxy_pgcleanup_actions | join(' ') }} >> {{ galaxy_log_dir }}/cleanup_datasets.log 2>&1
 
 # TODO: uncomment when scratch is active
 # pgcleanup, clean scratch directories (one to many, as defined in galaxy_pgcleanup_old_hdas)
 # cd {{ galaxy_server_dir }} || exit 1
 # {% for item in galaxy_pgcleanup_old_hdas | default([]) %}
-# {{ galaxy_venv_dir }}/bin/python ./scripts/cleanup_datasets/pgcleanup.py --no-update-time -w 128MB --config-file {{ galaxy_config_file }} --log-dir {{ galaxy_log_dir }} --older-than {{ item.days }} --object-store-id {{ item.object_store_id }} purge_old_hdas >> {{ galaxy_log_dir }}/cleanup_scratch_{{ item.object_store_id }}.log 2>&1
+# PGOPTIONS="-c work_mem=128MB" {{ galaxy_venv_dir }}/bin/python ./scripts/cleanup_datasets/pgcleanup.py --no-update-time --config-file {{ galaxy_config_file }} --log-dir {{ galaxy_log_dir }} --older-than {{ item.days }} --object-store-id {{ item.object_store_id }} purge_old_hdas >> {{ galaxy_log_dir }}/cleanup_scratch_{{ item.object_store_id }}.log 2>&1
 # {% endfor %}
