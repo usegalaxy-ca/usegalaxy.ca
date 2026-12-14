@@ -13,9 +13,8 @@ roles:
   - src: usegalaxy_eu.certbot
     version: 0.1.11
   #CVMFS
-  - name: laperlej.cvmfs
-    src: https://github.com/laperlej/ansible-cvmfs
-    version: main
+  - src: galaxyproject.cvmfs
+    version: 0.5.2
   # TUS (uploads)
   - name: galaxyproject.tusd
     version: 0.0.2
