@@ -27,6 +27,11 @@
   vars_files:
     - group_vars/cvmfsservers.yml
   pre_tasks:
+    - name: Install python3-debian for nginx.org deb822_repository
+      ansible.builtin.apt:
+        name: python3-debian
+        state: present
+
     - name: Remove legacy squid package before nginx binds port 3128
       ansible.builtin.apt:
         name: squid
@@ -67,14 +72,6 @@
       ansible.builtin.systemd:
         daemon_reload: true
       when: _nginx_systemd_override.changed
-
-    - name: Ensure NGINX CVMFS cache directory exists
-      ansible.builtin.file:
-        path: "{{ cvmfs_nginx_proxy_cache_dir }}"
-        state: directory
-        owner: www-data
-        group: www-data
-        mode: "0700"
   roles:
     - galaxyproject.nginx
 
