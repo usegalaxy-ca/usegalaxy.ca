@@ -419,6 +419,12 @@ destinations:
     # Clamp resources to what the nodes support.
     max_cores: 32
     max_mem: 220
+    env:
+      # Overrides _default_env's _JAVA_OPTIONS so -Xmx follows the scaled --mem below (Java heap
+      # errors matched by a tool's fatal_oom stdio rule also trigger memory_limit_reached).
+      # The factor expression is repeated: TPV evaluates env before params.
+      - name: _JAVA_OPTIONS
+        value: "-Djava.io.tmpdir=$_GALAXY_JOB_TMP_DIR -Xmx{max(int(min(mem * (2 * int(job.destination_params['SCALING_FACTOR']) if 'SCALING_FACTOR' in (job.destination_params or {}) else 1), 220) * 0.85), 1)}G -Xms256M"
     params:
       # On OOM (memory_limit_reached) the job is resubmitted with --mem doubled, capped at max_mem:
       # 1x, 2x, 4x. SCALING_FACTOR is this attempt's multiplier; job.destination_params holds the
