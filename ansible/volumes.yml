@@ -11,17 +11,72 @@
     - usegalaxy_ca.nfs_server
     - usegalaxy_ca.logrotate
 
-- hosts: squidservers
+- name: Mount volumes on CVMFS proxy servers
+  hosts: squidservers
   become: true
   become_user: root
   vars_files:
     - group_vars/terraform.yml
-    - group_vars/galaxyservers.yml
-    - group_vars/cvmfsservers.yml
   roles:
     - usegalaxy_ca.volume
-    - usegalaxy_ca.squid
-    - galaxyproject.cvmfs
+
+- name: Configure NGINX CVMFS local proxy
+  hosts: squidservers
+  become: true
+  become_user: root
+  vars_files:
+    - group_vars/cvmfsservers.yml
+  pre_tasks:
+    - name: Remove legacy squid package before nginx binds port 3128
+      ansible.builtin.apt:
+        name: squid
+        state: absent
+        purge: true
+
+    - name: Remove legacy squid cache symlink
+      ansible.builtin.file:
+        path: /var/spool/squid
+        state: absent
+
+    - name: Ensure NGINX systemd override directory exists
+      ansible.builtin.file:
+        path: /etc/systemd/system/nginx.service.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Configure NGINX systemd mount dependency, restart policy, and FD limit
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/nginx.service.d/override.conf
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          {% if _cvmfs_cache_mount.mount == '/mnt/volume' %}
+          [Unit]
+          RequiresMountsFor=/mnt/volume
+
+          {% endif %}
+          [Service]
+          Restart=on-failure
+          LimitNOFILE=16384
+      register: _nginx_systemd_override
+
+    - name: Reload systemd daemon after NGINX override change
+      ansible.builtin.systemd:
+        daemon_reload: true
+      when: _nginx_systemd_override.changed
+
+    - name: Ensure NGINX CVMFS cache directory exists
+      ansible.builtin.file:
+        path: "{{ cvmfs_nginx_proxy_cache_dir }}"
+        state: directory
+        owner: www-data
+        group: www-data
+        mode: "0700"
+  roles:
+    - galaxyproject.nginx
 
 - hosts: slurmcontrolservers
   become: true
