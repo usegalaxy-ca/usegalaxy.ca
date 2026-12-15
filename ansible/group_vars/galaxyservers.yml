@@ -30,6 +30,10 @@ galaxy_extra_privsep_dirs:
   - "{{ tpv_mutable_dir }}"
 
 galaxy_commit_id: release_26.1
+# TPV >= 3.3.0 translates resubmit `destination` to Galaxy's `environment`; on 3.2.1 (allowed by
+# release_26.1's pin) resubmits fall back to the same static destination, so OOM retries don't scale.
+galaxy_additional_venv_packages:
+  - "total-perspective-vortex>=3.3.1,<4"
 galaxy_force_checkout: true
 galaxy_gravity_graceful_start_if_stopped: true
 
