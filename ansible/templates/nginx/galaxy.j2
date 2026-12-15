@@ -49,7 +49,7 @@ map "$zone_key:$geo_exempt_key" $rate_limit_key {
 	"~.*:1$" "";
 }
 
-# Cookie-less requests (and optional UAs) to /histories/* share one 1r/s bucket
+# Cookie-less requests (and optional UAs) to /histories/* share one 1r/m bucket
 # to stop distributed headless-browser scrapers rotating across proxy IPs
 map "$cookie_galaxysession|$http_user_agent" $history_page_limit_key {
 	default "";
@@ -61,7 +61,7 @@ map "$cookie_galaxysession|$http_user_agent" $history_page_limit_key {
 
 limit_req_zone $rate_limit_key zone=relaxed:10m rate=8r/s;
 limit_req_zone $rate_limit_key zone=strict:10m rate=4r/s;
-limit_req_zone $history_page_limit_key zone=history_pages:1m rate=1r/s;
+limit_req_zone $history_page_limit_key zone=history_pages:1m rate=1r/m;
 
 upstream galaxy {
 	least_conn;
@@ -109,9 +109,10 @@ server {
 
 	# Heavy SPA history pages frequently walked anonymously by distributed headless crawlers
 	location ~ ^/histories(/|$) {
-		limit_req zone=history_pages burst=10 nodelay;
+		limit_req zone=history_pages burst=2 nodelay;
 		limit_req zone=relaxed burst=50 nodelay;
 		limit_req_status 429;
+		limit_req_log_level notice;
 		try_files false @galaxy;
 	}
 
