@@ -1,13 +1,27 @@
-cvmfs_role: "localproxy"
-# Ubuntu 24.04 cloud images omit lsb-release, leaving ansible_lsb.distribution empty
-cvmfs_apt_distribution: "{{ ansible_distribution_release }}"
-galaxy_cvmfs_repos_enabled: config-repo
-cvmfs_squid_conf_src: templates/cvmfs/localproxy_squid.conf.j2
-# 40% of RAM (~3000 MB prod, ~1480 MB staging); leaves headroom for Squid's on-disk cache index, OS, and Linux page cache
-cvmfs_localproxy_cache_mem: "{{ (ansible_memtotal_mb * 0.40) | int }}"
-cvmfs_localproxy_cache_dir:
-  dir: /var/spool/squid
-  # 75% of /mnt/volume (fallback /), leaving headroom for ext4 reserved blocks & swap.state
-  size: "{{ ((ansible_mounts | selectattr('mount', 'eq', '/mnt/volume') | first | default(ansible_mounts | selectattr('mount', 'eq', '/') | first)).size_total * 0.75 / 1024**2) | int }}"
-cvmfs_localproxy_maximum_object_size: 1024
-cvmfs_localproxy_maximum_object_size_in_memory: 64
+# NGINX caching forward proxy for CVMFS clients, see templates/nginx/cvmfs_proxy.j2
+nginx_source: nginx.org
+nginx_servers:
+  - cvmfs_proxy
+nginx_enable_default_server: false
+nginx_conf_worker_connections: 4096
+
+cvmfs_nginx_proxy_port: 3128
+# Stratum 1 hosts that clients may fetch from through the proxy (matches galaxyproject.cvmfs config-repo defaults)
+cvmfs_nginx_proxy_upstreams:
+  - cvmfs1-psu0.galaxyproject.org
+  - cvmfs1-iu0.galaxyproject.org
+  - cvmfs1-tacc0.galaxyproject.org
+  - cvmfs1-ufr0.galaxyproject.eu
+  - cvmfs1-mel0.gvl.org.au
+# Optional Stratum 1 host -> host:port override (default <host>:80); Host header remains the client-requested name
+cvmfs_nginx_proxy_upstream_servers: {}
+
+_cvmfs_cache_mount: "{{ ansible_mounts | selectattr('mount', 'eq', '/mnt/volume') | first | default(ansible_mounts | selectattr('mount', 'eq', '/') | first) }}"
+cvmfs_nginx_proxy_cache_dir: "{{ (_cvmfs_cache_mount.mount == '/mnt/volume') | ternary('/mnt/volume/cvmfs-cache', '/var/cache/nginx/cvmfs') }}"
+# Each 1 MB of keys zone holds ~8,000 cache entries (256m -> ~2M entries)
+cvmfs_nginx_proxy_keys_zone_size: 256m
+# 80% of /mnt/volume (~392g on 500 GB SSD, ~39g on 50 GB staging) leaving headroom for ext4 reserved blocks & disk alerts; 50% if falling back to /
+cvmfs_nginx_proxy_cache_max_size: "{{ (_cvmfs_cache_mount.size_total * ((_cvmfs_cache_mount.mount == '/mnt/volume') | ternary(0.80, 0.50)) / 1024**3) | int }}g"
+# 10% of cache mount (~49g on 500 GB SSD, ~4g on 50 GB staging)
+cvmfs_nginx_proxy_cache_min_free: "{{ [(_cvmfs_cache_mount.size_total * 0.10 / 1024**3) | int, 1] | max }}g"
+cvmfs_nginx_proxy_cache_inactive: 30d

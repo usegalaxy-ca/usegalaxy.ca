@@ -92,8 +92,8 @@ prod:
         size: 25000
     squid:
       - name: cvmfs-volume
-        type: volumes-ec
-        size: 1000
+        type: volumes-ssd
+        size: 500
   floating_ips:
     - ip: 198.168.187.40
       attach_to: galaxy
