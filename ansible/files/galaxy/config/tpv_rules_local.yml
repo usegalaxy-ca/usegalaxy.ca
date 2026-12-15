@@ -253,6 +253,41 @@ tools:
         if: input_size >= 4
         cores: 16
         mem: 56
+  toolshed.g2.bx.psu.edu/repos/iuc/breseq/breseq/.*:
+    cores: 2
+    mem: 6.5
+    rules:
+      - id: breseq_medium_input_rule
+        if: 0.5 <= input_size < 1.3
+        cores: 4
+        mem: 13
+      - id: breseq_large_input_rule
+        if: input_size >= 1.3
+        cores: 8
+        mem: 28
+  toolshed.g2.bx.psu.edu/repos/iuc/coverm_(genome|contig)/coverm_(genome|contig)/.*:
+    cores: 2
+    mem: 6.5
+    rules:
+      - id: coverm_small_input_rule
+        if: 2 <= input_size < 10
+        cores: 4
+        mem: 13
+      - id: coverm_medium_input_rule
+        if: 10 <= input_size < 40
+        cores: 8
+        mem: 28
+      - id: coverm_large_input_rule
+        if: 40 <= input_size < 100
+        cores: 16
+        mem: 56
+      - id: coverm_xlarge_input_rule
+        if: input_size >= 100
+        cores: 16
+        mem: 115
+  toolshed.g2.bx.psu.edu/repos/rnateam/mafft/rbc_mafft/.*:
+    cores: 2
+    mem: 6.5
 
 roles:
   training.*:
