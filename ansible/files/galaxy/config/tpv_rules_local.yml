@@ -424,17 +424,17 @@ destinations:
       # errors matched by a tool's fatal_oom stdio rule also trigger memory_limit_reached).
       # The factor expression is repeated: TPV evaluates env before params.
       - name: _JAVA_OPTIONS
-        value: "-Djava.io.tmpdir=$_GALAXY_JOB_TMP_DIR -Xmx{max(int(min(mem * (2 * int(job.destination_params['SCALING_FACTOR']) if 'SCALING_FACTOR' in (job.destination_params or {}) else 1), 220) * 0.85), 1)}G -Xms256M"
+        value: "-Djava.io.tmpdir=$_GALAXY_JOB_TMP_DIR -Xmx{max(int(min(mem * (2 * int(job.destination_params['SCALING_FACTOR']) if 'SCALING_FACTOR' in (job.destination_params or {}) else 1), max_mem) * 0.85), 1)}G -Xms256M"
     params:
       # On OOM (memory_limit_reached) the job is resubmitted with --mem doubled, capped at max_mem:
       # 1x, 2x, 4x. SCALING_FACTOR is this attempt's multiplier; job.destination_params holds the
       # previous attempt's params (no SCALING_FACTOR on the first attempt -> 1). Applies to every
       # tool, including those with a fixed mem.
       SCALING_FACTOR: "{2 * int(job.destination_params['SCALING_FACTOR']) if 'SCALING_FACTOR' in (job.destination_params or {}) else 1}"
-      native_specification: "--nodes=1 --ntasks=1 --cpus-per-task={cores} --mem={round(min(mem * (2 * int(job.destination_params['SCALING_FACTOR']) if 'SCALING_FACTOR' in (job.destination_params or {}) else 1), 220) * 1024)} --time=168:00:00 --partition=main"  # set to main for autumn season
+      native_specification: "--nodes=1 --ntasks=1 --cpus-per-task={cores} --mem={round(min(mem * (2 * int(job.destination_params['SCALING_FACTOR']) if 'SCALING_FACTOR' in (job.destination_params or {}) else 1), max_mem) * 1024)} --time=168:00:00 --partition=main"  # set to main for autumn season
     resubmit:
       with_more_mem_on_failure:
-        # Retry only while doubling still adds memory below the 220 cap (mem = base, already clamped):
+        # Retry only while doubling still adds memory below max_mem (mem = base, already clamped):
         # 80 -> 160 -> 220; 110/200 -> 220; 220 -> no retry.
-        condition: "memory_limit_reached and attempt <= {0 if mem >= 220 else (1 if mem * 2 >= 220 else 2)}"
+        condition: "memory_limit_reached and attempt <= {0 if mem >= max_mem else (1 if mem * 2 >= max_mem else 2)}"
         destination: tpv_dispatcher
