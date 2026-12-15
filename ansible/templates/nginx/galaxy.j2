@@ -60,7 +60,7 @@ map "$cookie_galaxysession|$http_user_agent" $history_page_limit_key {
 }
 
 limit_req_zone $rate_limit_key zone=relaxed:10m rate=8r/s;
-limit_req_zone $rate_limit_key zone=strict:10m rate=4r/s;
+limit_req_zone $rate_limit_key zone=api:10m rate=15r/s;
 limit_req_zone $history_page_limit_key zone=history_pages:1m rate=1r/m;
 
 upstream galaxy {
@@ -118,7 +118,7 @@ server {
 
 	# Stream dataset collection archive downloads directly instead of spooling to local disk
 	location ~ ^/api/dataset_collections/([^/]+)/download/?$ {
-		limit_req zone=strict burst=50 nodelay;
+		limit_req zone=api burst=10 nodelay;
 		limit_req_status 429;
 		proxy_buffering off;
 		proxy_pass http://galaxy;
@@ -134,9 +134,11 @@ server {
 		send_timeout                600;
 	}
 
-	# Stricter per-client rate limit on Galaxy API endpoints (exempts tusd/job_files via map)
+	# Per-client rate limit on Galaxy API endpoints (exempts tusd/job_files via map).
+	# delay=50 passes normal bursts immediately; burst=200 exceeds HTTP/2's 128-stream cap
+	# so large UI bursts (e.g. Extract Workflow) pace smoothly at 15r/s instead of hitting 429.
 	location /api/ {
-		limit_req zone=strict burst=50 nodelay;
+		limit_req zone=api burst=200 delay=50;
 		limit_req_status 429;
 		try_files false @galaxy;
 	}
