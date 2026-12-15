@@ -233,6 +233,26 @@ tools:
   toolshed.g2.bx.psu.edu/repos/iuc/bakta/bakta/.*:
     cores: 8
     mem: 28
+  toolshed.g2.bx.psu.edu/repos/iuc/snippy/snippy/.*:
+    cores: 4
+    mem: 13
+    env:
+      # Snippy passes --ram $((GALAXY_MEMORY_MB/1024)) to two concurrent `samtools sort`
+      # processes in the same pipe, each buffering up to --ram (~1.25-1.35x RSS with index
+      # and I/O overhead). Cap GALAXY_MEMORY_MB to ~35% of Slurm mem (~80-90% peak RAM)
+      # so `samtools sort` spills to disk before hitting the cgroup limit (_JAVA_OPTIONS
+      # still uses full `mem`).
+      - name: GALAXY_MEMORY_MB
+        value: "{max(int(mem * 0.35), 1) * 1024}"
+    rules:
+      - id: snippy_medium_input_rule
+        if: 1 <= input_size < 4
+        cores: 8
+        mem: 28
+      - id: snippy_large_input_rule
+        if: input_size >= 4
+        cores: 16
+        mem: 56
 
 roles:
   training.*:
