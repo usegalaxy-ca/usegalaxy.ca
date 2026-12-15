@@ -21,8 +21,8 @@ tools:
     cores: 4
     mem: 13
   toolshed.g2.bx.psu.edu/repos/iuc/dada2_filterandtrim/dada2_filterAndTrim/.*:
-    cores: 4
-    mem: 13
+    cores: 2
+    mem: 6.5
   toolshed.g2.bx.psu.edu/repos/iuc/dada2_learnerrors/dada2_learnErrors/.*:
     cores: 4
     mem: 13
@@ -149,7 +149,7 @@ tools:
         cores: 8
         mem: 28
   toolshed.g2.bx.psu.edu/repos/devteam/fastqc/fastqc/.*:
-    cores: min(max(int(input_size * 4), 1), 16)
+    cores: 2
     mem: min(max(int(input_size * 7), 5.6), 56)
   toolshed.g2.bx.psu.edu/repos/bgruening/sylph_profile/sylph_profile/.*:
     cores: 4
@@ -288,6 +288,72 @@ tools:
   toolshed.g2.bx.psu.edu/repos/rnateam/mafft/rbc_mafft/.*:
     cores: 2
     mem: 6.5
+  toolshed.g2.bx.psu.edu/repos/iuc/quast/quast/.*:
+    cores: 2
+    mem: 6.5
+    rules:
+      - id: tpvdb_quast_metagenome_rule
+        if: |
+          helpers.job_args_match(job, app, {"assembly": {"type": "metagenome"}})
+        cores: 8
+        mem: 28
+  toolshed.g2.bx.psu.edu/repos/iuc/falco/falco/.*:
+    cores: 1
+    mem: 3.25
+    rules:
+      - id: falco_large_input_rule
+        if: input_size >= 3.5
+        cores: 1
+        mem: 6.5
+  toolshed.g2.bx.psu.edu/repos/devteam/samtools_sort/samtools_sort/.*:
+    cores: 4
+    mem: 13
+    rules:
+      - id: samtools_sort_large_input_rule
+        if: input_size >= 10
+        cores: 8
+        mem: 28
+  toolshed.g2.bx.psu.edu/repos/iuc/gtdbtk_classify_wf/gtdbtk_classify_wf/.*:
+    cores: 16
+    mem: 115
+  toolshed.g2.bx.psu.edu/repos/bgruening/hicexplorer_hicbuildmatrix/hicexplorer_hicbuildmatrix/.*:
+    cores: 8
+    mem: 28
+  toolshed.g2.bx.psu.edu/repos/iuc/raven/raven/.*:
+    cores: 8
+    mem: 28
+    rules:
+      - id: raven_large_input_rule
+        if: input_size >= 4
+        cores: 16
+        mem: 56
+  toolshed.g2.bx.psu.edu/repos/lparsons/cutadapt/cutadapt/.*:
+    cores: 2
+    mem: 6.5
+    rules:
+      - id: cutadapt_medium_input_rule
+        if: 2 <= input_size < 5
+        cores: 4
+        mem: 13
+      - id: cutadapt_large_input_rule
+        if: input_size >= 5
+        cores: 4
+        mem: 28
+  toolshed.g2.bx.psu.edu/repos/iuc/iqtree/iqtree/.*:
+    cores: 8
+    mem: 28
+  toolshed.g2.bx.psu.edu/repos/iuc/fastp/fastp/.*:
+    cores: 2
+    mem: 6.5
+    rules:
+      - id: fastp_medium_input_rule
+        if: 2 <= input_size < 5
+        cores: 4
+        mem: 13
+      - id: fastp_large_input_rule
+        if: input_size >= 5
+        cores: 4
+        mem: 28
 
 roles:
   training.*:
