@@ -257,6 +257,9 @@ galaxy_config:
       environment:
         # Must be writable by galaxy (galaxy_root is owned by pgalaxy) so npx succeeds.
         HOME: "{{ galaxy_cache_dir }}"
+        # Ubuntu 22.04 ships glibc 2.35; sqlite3's prebuilt binary requires GLIBC_2.38, so build from source.
+        npm_config_build_from_source: "true"
+        PYTHON: /usr/bin/python3
 
 gxit_proxy_port: 8000
 gxit_sessions_path: "{{ galaxy_cache_dir }}/interactivetools_map.sqlite"
