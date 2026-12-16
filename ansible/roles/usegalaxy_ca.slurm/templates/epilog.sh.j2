@@ -1,0 +1,24 @@
+#!/bin/bash
+set -o nounset
+set -o pipefail
+
+[ -n "${SLURM_JOB_ID:-}" ] || exit 0
+command -v docker >/dev/null 2>&1 || exit 0
+command -v jq >/dev/null 2>&1 || exit 0
+
+workdir=$(scontrol show job "$SLURM_JOB_ID" 2>/dev/null | sed -n 's/.*\( \|^\)WorkDir=\([^ ]*\)\( \|$\).*/\2/p')
+case "$workdir" in
+    "{{ galaxy_pulsar_staging_dir }}"/*) ;;
+    *) exit 0 ;;
+esac
+
+for candidate in "${workdir}/../configs/container_config.json" "${workdir}/configs/container_config.json"; do
+    # Read as galaxy (UID/GID) without PAM overhead so root_squash NFS cannot block 0700/0600 dirs.
+    container_id=$(setpriv --reuid={{ galaxy_user.uid }} --regid={{ galaxy_group.gid }} --clear-groups jq -r '.container_name // empty' "$candidate" 2>/dev/null || true)
+    if [ -n "$container_id" ]; then
+        docker kill "$container_id" >/dev/null 2>&1 || true
+        break
+    fi
+done
+
+exit 0

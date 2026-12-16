@@ -26,6 +26,7 @@ slurm_config:
   TaskPlugin: task/cgroup,task/affinity
   ProctrackType: proctrack/cgroup
   JobAcctGatherType: jobacct_gather/cgroup
+  Epilog: /etc/slurm/epilog.sh
 
 slurm_cgroup_config:
   CgroupMountpoint: "/sys/fs/cgroup"

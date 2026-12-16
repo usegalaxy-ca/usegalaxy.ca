@@ -104,6 +104,23 @@ tools:
           # last line in block must evaluate to a value - which determines whether the TPV if conditional matches or not
           not user or user.email not in admin_users
         fail: Unauthorized. Only admins can execute this tool.
+  interactive_tool_.*:
+    cores: 2
+    mem: 7.6
+    params:
+      docker_run_extra_arguments: "--memory={round(mem*1024)}m"
+    scheduling:
+      require:
+        - interactive_pulsar
+    rules:
+      - id: interactive_tool_admin_only
+        if: |
+          not user or user.email not in app.config.admin_users
+        fail: Interactive tools are currently restricted to administrators during rollout.
+  interactive_tool_jupyter_notebook:
+    inherits: interactive_tool_.*
+    params:
+      docker_run_extra_arguments: "--memory={round(mem*1024)}m -e NB_UID=2001"
   toolshed.g2.bx.psu.edu/repos/iuc/kraken2/kraken2/.*:
     cores: 16
     mem: |
@@ -438,3 +455,28 @@ destinations:
         # 80 -> 160 -> 220; 110/200 -> 220; 220 -> no retry.
         condition: "memory_limit_reached and attempt <= {0 if mem >= max_mem else (1 if mem * 2 >= max_mem else 2)}"
         destination: tpv_dispatcher
+
+  interactive_pulsar:
+    runner: pulsar_embedded
+    max_accepted_cores: 4
+    max_accepted_mem: 16
+    params:
+      submit_native_specification: "--nodes=1 --ntasks=1 --cpus-per-task={cores} --mem={round(mem*1024)} --time=12:00:00 --partition=main"
+      outputs_to_working_directory: false
+      tmp_dir: true
+      singularity_enabled: false
+      docker_enabled: true
+      docker_sudo: false
+      docker_net: bridge
+      docker_auto_rm: true
+      docker_set_user: ""
+      docker_volumes: "$job_directory/tool_script.sh:ro,$job_directory/inputs:ro,$job_directory/configs:ro,$job_directory/tool_files:ro,$job_directory/outputs:rw,$working_directory:rw"
+      require_container: true
+      # Keep venv-3.14 in sync with galaxy_python_version in group_vars/galaxyservers.yml
+      container_monitor_command: "/mnt/nfs/galaxy/venv-3.14/bin/python3 /mnt/nfs/galaxy/server/lib/galaxy_ext/container_monitor/monitor.py"
+      container_monitor_result: callback
+    scheduling:
+      require:
+        - interactive_pulsar
+      accept:
+        - training
