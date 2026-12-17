@@ -113,6 +113,12 @@ tools:
       require:
         - interactive_pulsar
     rules:
+      # Controlled by `gxit-lock` on galaxyservers (matches gxit_lock_file in group_vars/galaxyservers.yml).
+      - id: interactive_tool_kill_switch
+        if: |
+          import os
+          os.path.exists("/etc/galaxy/interactive_tools.disabled")
+        fail: Interactive tools are temporarily disabled for maintenance.
       - id: interactive_tool_admin_only
         if: |
           not user or user.email not in app.config.admin_users

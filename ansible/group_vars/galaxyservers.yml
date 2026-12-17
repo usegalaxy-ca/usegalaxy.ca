@@ -263,6 +263,7 @@ galaxy_config:
 
 gxit_proxy_port: 8000
 gxit_sessions_path: "{{ galaxy_cache_dir }}/interactivetools_map.sqlite"
+gxit_lock_file: /etc/galaxy/interactive_tools.disabled
 galaxy_pulsar_staging_dir: /mnt/nfs/data/pulsar_staging
 
 galaxy_tool_config_files:

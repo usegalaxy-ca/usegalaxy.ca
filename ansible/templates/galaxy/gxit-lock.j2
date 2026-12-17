@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# Emergency kill switch for Galaxy Interactive Tools (gxit-lock).
+# Managed by Ansible (ansible/galaxy.yml).
+set -euo pipefail
+
+PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+LOCK_FILE="{{ gxit_lock_file }}"
+PROXY_UNIT="galaxy-gx-it-proxy.service"
+GALAXY_USER="{{ galaxy_user_name }}"
+
+require_root() {
+    if [ "$(id -u)" -ne 0 ]; then
+        echo "Error: run as root (e.g. sudo gxit-lock $1)" >&2
+        exit 1
+    fi
+}
+
+list_pulsar_jobs() {
+    squeue -u "$GALAXY_USER" -h -o '%i %j' | awk '$2 ~ /^pulsar_/ {print $1}'
+}
+
+usage() {
+    cat <<'EOF'
+Usage: gxit-lock <on|kill|off|status>
+
+  on      Soft lock: block new interactive tool launches; running sessions continue.
+  kill    Emergency shutdown: block new launches, stop gx-it-proxy (kept down by
+          systemd ConditionPathExists drop-in across Gravity/Ansible/reboots), cancel
+          all active Embedded Pulsar Slurm jobs (triggering Docker epilog cleanup),
+          and restart handlers to flush queued interactive tool jobs.
+  off     Unlock: remove sentinel lock file and start gx-it-proxy.
+  status  Show sentinel lock state, gx-it-proxy status, and active pulsar_* Slurm jobs.
+EOF
+}
+
+cmd="${1:-}"
+case "$cmd" in
+    on)
+        require_root "$cmd"
+        mkdir -p "$(dirname "$LOCK_FILE")"
+        touch "$LOCK_FILE"
+        chmod 0644 "$LOCK_FILE"
+        echo "Interactive tools LOCKED ($LOCK_FILE). New launches are blocked; running sessions continue."
+        echo "Note: handlers were not restarted so in-memory running IT jobs remain tracked."
+        ;;
+    kill)
+        require_root "$cmd"
+        mkdir -p "$(dirname "$LOCK_FILE")"
+        touch "$LOCK_FILE"
+        chmod 0644 "$LOCK_FILE"
+        echo "Interactive tools LOCKED ($LOCK_FILE)."
+
+        echo "Stopping $PROXY_UNIT..."
+        systemctl stop "$PROXY_UNIT"
+
+        job_ids="$(list_pulsar_jobs)"
+        if [ -n "$job_ids" ]; then
+            echo "Cancelling active Embedded Pulsar Slurm jobs: $(echo "$job_ids" | tr '\n' ' ')"
+            echo "$job_ids" | xargs -r scancel
+            echo "Waiting 5s for Pulsar monitor to record cancellations..."
+            sleep 5
+        else
+            echo "No active pulsar_* Slurm jobs."
+        fi
+
+        echo "Restarting Galaxy handlers to flush cached waiting_jobs..."
+        galaxyctl restart handler
+
+        echo "Done. If investigating an LPE/escape, also verify 'docker ps' on slurmexecservers and drain affected nodes."
+        ;;
+    off)
+        require_root "$cmd"
+        rm -f "$LOCK_FILE"
+        systemctl start "$PROXY_UNIT"
+        echo "Interactive tools UNLOCKED and $PROXY_UNIT started."
+        ;;
+    status)
+        if [ -e "$LOCK_FILE" ]; then
+            echo "Lock:   LOCKED ($LOCK_FILE)"
+        else
+            echo "Lock:   UNLOCKED"
+        fi
+        proxy_active="$(systemctl is-active "$PROXY_UNIT" 2>/dev/null || true)"
+        echo "Proxy:  ${proxy_active:-unknown}"
+        jobs="$(squeue -u "$GALAXY_USER" -h -o '%i %j %T %M %N' 2>/dev/null | awk '$2 ~ /^pulsar_/' || true)"
+        if [ -n "$jobs" ]; then
+            echo "Jobs:"
+            echo "$jobs" | sed 's/^/  /'
+        else
+            echo "Jobs:   none"
+        fi
+        ;;
+    -h|--help|help|"")
+        usage
+        [ -n "$cmd" ] || exit 1
+        ;;
+    *)
+        echo "Unknown command: $cmd" >&2
+        usage >&2
+        exit 1
+        ;;
+esac
