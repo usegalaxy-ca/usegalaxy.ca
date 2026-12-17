@@ -401,7 +401,8 @@ destinations:
         /mnt/nfs2/data/datasets:ro,
         /cvmfs/data.galaxyproject.org:ro,
         /cvmfs/idc.galaxyproject.org:ro,
-        /mnt/nfs/galaxy/var/tool_data:ro"
+        /mnt/nfs/galaxy/var/tool_data:ro,
+        $galaxy_data_manager_data_path:ro"
       tmp_dir: true
 
   slurm-training:
