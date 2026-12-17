@@ -44,6 +44,13 @@
         owner: "{{ galaxy_user.name }}"
         group: "{{ galaxy_group.name }}"
         mode: "0755"
+    - name: ensure data manager data directory exists on NFS
+      ansible.builtin.file:
+        path: "{{ galaxy_config.galaxy.galaxy_data_manager_data_path }}"
+        state: directory
+        mode: "0755"
+      become: true
+      become_user: "{{ galaxy_user.name }}"
     - name: install uv {{ uv_version }} from PyPI into a bootstrap venv
       ansible.builtin.pip:
         name: "uv=={{ uv_version }}"
