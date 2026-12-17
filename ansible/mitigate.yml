@@ -1,0 +1,8 @@
+---
+# Kernel vulnerability mitigations (see roles/usegalaxy_ca.mitigate/defaults/main.yaml)
+
+- hosts: all
+  become: true
+  become_user: root
+  roles:
+    - usegalaxy_ca.mitigate
