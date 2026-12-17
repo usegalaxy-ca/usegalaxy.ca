@@ -354,6 +354,12 @@ tools:
         if: input_size >= 5
         cores: 4
         mem: 28
+  toolshed.g2.bx.psu.edu/repos/iuc/ncbi_fcs_gx/ncbi_fcs_gx/.*:
+    rules:
+      - id: tpvdb_ncbi_fcs_gx_screen_mode_rule
+        if: |
+          helpers.job_args_match(job, app, {"mode": {"mode_selector": "screen"}})
+        fail: NCBI FCS-GX screen mode requires ~480 GiB of RAM and exceeds UseGalaxy.ca's resources. Clean mode remains supported if you already have an FCS-GX action report.
 
 roles:
   training.*:
