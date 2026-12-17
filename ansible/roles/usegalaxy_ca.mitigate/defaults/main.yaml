@@ -1,0 +1,10 @@
+---
+
+# Ported from galaxyproject/infrastructure-playbook roles/usegalaxy_org.mitigate
+mitigation_list:
+  # blocks: esp4, esp6, rxrpc
+  - name: dirtyfrag
+  # blocks: cifs
+  - name: cifswitch
+  # blocks: tls
+  - name: dirtywrap
