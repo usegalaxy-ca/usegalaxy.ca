@@ -43,6 +43,9 @@ galaxy_job_config:
     slurm:
       load: galaxy.jobs.runners.slurm:SlurmJobRunner
       drmaa_library_path: /usr/lib/slurm-drmaa/lib/libdrmaa.so.1
+    pulsar_embedded:
+      load: galaxy.jobs.runners.pulsar:PulsarEmbeddedJobRunner
+      pulsar_config: "{{ galaxy_config_dir }}/pulsar_app.yml"
   limits:
     # Limit on the number of jobs an anonymous user can have active across all environments.
     # no jobs at all. Condition use >= and the query would return 0 on the first job.
@@ -58,6 +61,12 @@ galaxy_job_config:
     - type: environment_total_concurrent_jobs
       id: slurm-training
       value: 100
+    - type: environment_user_concurrent_jobs
+      id: interactive_pulsar
+      value: 1
+    - type: environment_total_concurrent_jobs
+      id: interactive_pulsar
+      value: 10
     - type: output_size
       value: '500GB' # our default quota
   handling:
@@ -173,6 +182,11 @@ galaxy_config:
     galaxy_infrastructure_url: "https://{{ usegalaxy_domain }}"
     instance_access_url: "https://{{ usegalaxy_domain }}"
     tus_upload_store: "{{ galaxy_tus_upload_store }}"
+    # Interactive Tools
+    interactivetools_enable: true
+    interactivetools_map: "{{ gxit_sessions_path }}"
+    interactivetools_prefix: interactivetool
+    interactivetools_upstream_proxy: true
     # CVMFS
     tool_data_table_config_path: /cvmfs/data.galaxyproject.org/byhand/location/tool_data_table_conf.xml,/cvmfs/data.galaxyproject.org/managed/location/tool_data_table_conf.xml,/cvmfs/idc.galaxyproject.org/config/tool_data_table_conf.xml
     # Tool Dependencies
@@ -230,9 +244,31 @@ galaxy_config:
         environment:
           APPTAINER_DISABLE_CACHE: "true"
           APPTAINER_TMPDIR: /tmp
+          DRMAA_LIBRARY_PATH: /usr/lib/slurm-drmaa/lib/libdrmaa.so.1
         pools:
           - job-handlers
           - workflow-schedulers
+    gx_it_proxy:
+      enable: true
+      ip: 127.0.0.1
+      port: "{{ gxit_proxy_port }}"
+      sessions: "{{ gxit_sessions_path }}"
+      verbose: true
+      environment:
+        # Must be writable by galaxy (galaxy_root is owned by pgalaxy) so npx succeeds.
+        HOME: "{{ galaxy_cache_dir }}"
+        # Ubuntu 22.04 ships glibc 2.35; sqlite3's prebuilt binary requires GLIBC_2.38, so build from source.
+        npm_config_build_from_source: "true"
+        PYTHON: /usr/bin/python3
+
+gxit_proxy_port: 8000
+gxit_sessions_path: "{{ galaxy_cache_dir }}/interactivetools_map.sqlite"
+gxit_lock_file: /etc/galaxy/interactive_tools.disabled
+galaxy_pulsar_staging_dir: /mnt/nfs/data/pulsar_staging
+
+galaxy_tool_config_files:
+  - "{{ galaxy_server_dir }}/config/tool_conf.xml.sample"
+  - "{{ galaxy_config_dir }}/tool_conf_interactive.xml"
 
 galaxy_local_tools:
   - testing.xml
@@ -259,6 +295,11 @@ galaxy_config_templates:
   # User preferences
   - src: templates/galaxy/config/user_preferences_extra_conf.yml
     dest: "{{ galaxy_config.galaxy.user_preferences_extra_conf_path }}"
+  # Embedded Pulsar & Interactive Tools
+  - src: templates/galaxy/config/pulsar_app.yml.j2
+    dest: "{{ galaxy_config_dir }}/pulsar_app.yml"
+  - src: templates/galaxy/config/tool_conf_interactive.xml.j2
+    dest: "{{ galaxy_config_dir }}/tool_conf_interactive.xml"
 
 galaxy_config_files:
   - src: files/galaxy/config/sanitize_allowlist.txt

@@ -49,6 +49,22 @@
     mode: 0600
     content: "{{ MUNGE_KEY }}"
 
+- name: Ensure /etc/slurm directory exists
+  ansible.builtin.file:
+    path: /etc/slurm
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Deploy Slurm epilog for Docker container cleanup
+  ansible.builtin.template:
+    src: epilog.sh.j2
+    dest: /etc/slurm/epilog.sh
+    owner: root
+    group: root
+    mode: "0755"
+
 - name: Disable cgroupv2
   copy:
     content: |

@@ -14,6 +14,7 @@
         name:
           [
             "acl",
+            "build-essential",
             "bzip2",
             "git",
             "jq",
@@ -44,6 +45,13 @@
         owner: "{{ galaxy_user.name }}"
         group: "{{ galaxy_group.name }}"
         mode: "0755"
+    - name: ensure embedded pulsar staging directory exists on NFS
+      ansible.builtin.file:
+        path: "{{ galaxy_pulsar_staging_dir }}"
+        state: directory
+        mode: "0755"
+      become: true
+      become_user: "{{ galaxy_user.name }}"
     - name: install uv {{ uv_version }} from PyPI into a bootstrap venv
       ansible.builtin.pip:
         name: "uv=={{ uv_version }}"
@@ -135,6 +143,41 @@
       ansible.builtin.command: "bash /opt/fetch-edugain-idps.bash"
       become: true
       become_user: "{{ galaxy_privsep_user }}"
+    - name: ensure /etc/galaxy directory exists for local sentinel files
+      ansible.builtin.file:
+        path: "{{ gxit_lock_file | dirname }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+    - name: ensure galaxy-gx-it-proxy systemd drop-in directory exists
+      ansible.builtin.file:
+        path: /etc/systemd/system/galaxy-gx-it-proxy.service.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+    - name: prevent galaxy-gx-it-proxy from starting while gxit-lock sentinel exists
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/galaxy-gx-it-proxy.service.d/gxit-lock.conf
+        content: |
+          [Unit]
+          ConditionPathExists=!{{ gxit_lock_file }}
+        owner: root
+        group: root
+        mode: "0644"
+      register: gxit_lock_dropin
+    - name: reload systemd after galaxy-gx-it-proxy drop-in change
+      ansible.builtin.systemd:
+        daemon_reload: true
+      when: gxit_lock_dropin is changed
+    - name: deploy interactive tools kill switch script (gxit-lock)
+      ansible.builtin.template:
+        src: templates/galaxy/gxit-lock.j2
+        dest: /usr/local/sbin/gxit-lock
+        owner: root
+        group: root
+        mode: "0755"
     - name: set cron jobs
       ansible.builtin.cron:
         name: "cron jobs to adjust allocations group for canadian users"

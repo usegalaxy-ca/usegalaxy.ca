@@ -1,0 +1,11 @@
+staging_directory: "{{ galaxy_pulsar_staging_dir }}"
+# In-memory only on release_26.1 to avoid multi-handler contention on a shared persistence_directory.
+# Switch to "{{ galaxy_mutable_data_dir }}/pulsar/{server_name}" after upgrading to release_26.2 (galaxyproject/galaxy#25022).
+persistence_directory: __none__
+# Containers only, no Conda
+tool_dependency_dir: none
+conda_auto_init: false
+conda_auto_install: false
+managers:
+  _default_:
+    type: queued_drmaa

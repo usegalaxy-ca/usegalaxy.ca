@@ -12,6 +12,9 @@ flock -n "$lockfd" || { echo "$(date -Is) Cleanup in process. Exiting..."; exit 
 /bin/find {{ galaxy_job_work_dirs }} -mindepth {{ depth }} -maxdepth {{ depth }} -type d -mtime +{{ galaxy_failed_jobs_retention_days }} ! -name '.nfs*' -exec rm -rvf {} + >> {{ galaxy_log_dir }}/cleanup_jobs.log 2>&1
 /bin/find {{ galaxy_job_work_dirs }} -depth -mindepth 1 -maxdepth {{ depth - 1 }} -type d -empty -mmin +60 -exec rmdir -v {} + >> {{ galaxy_log_dir }}/cleanup_jobs.log 2>&1
 
+# Pulsar embedded staging directories for failed/orphaned Interactive Tools older than {{ galaxy_failed_jobs_retention_days }} days
+/bin/find {{ galaxy_pulsar_staging_dir }} -mindepth 1 -maxdepth 1 -type d -mtime +{{ galaxy_failed_jobs_retention_days }} ! -name '.nfs*' -exec rm -rvf {} + >> {{ galaxy_log_dir }}/cleanup_jobs.log 2>&1
+
 # Remove tus uploads older than {{ galaxy_tus_retention_days }} days
 /bin/find {{ galaxy_tus_upload_store }} -mindepth 1 -maxdepth 1 -mtime +{{ galaxy_tus_retention_days }} ! -name '.nfs*' -exec rm -rvf {} + >> {{ galaxy_log_dir }}/cleanup_tus_upload.log 2>&1
 

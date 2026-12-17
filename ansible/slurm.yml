@@ -31,6 +31,7 @@
             "acl",
             "bzip2",
             "git",
+            "jq",
             "make",
             "tar",
             "python3-venv",
@@ -40,6 +41,7 @@
         - always
   roles:
     - usegalaxy_eu.apptainer
+    - usegalaxy_ca.docker
     - usegalaxy_ca.slurm
     - galaxyproject.repos
     - galaxyproject.slurm
